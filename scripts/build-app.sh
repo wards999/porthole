@@ -1,10 +1,11 @@
 #!/bin/bash
-# Builds build/Porthole.app and a disk image of it, for Apple Silicon.
+# Builds build/Porthole.app and a disk image of it. The app is for Apple Silicon.
+# ARCH=x86_64 exists only so Intel build machines can try it when no Apple Silicon ones are free.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version="${VERSION:-0.1.0}" # VERSION is only for trying an update on build machines.
-flags=(-c release --arch arm64 -Xswiftc -Osize)
+flags=(-c release --arch "${ARCH:-arm64}" -Xswiftc -Osize)
 # Lets an update come from this disk. Never used for the app people download.
 [ "${TESTING:-}" = 1 ] && flags+=(-Xswiftc -DTESTING)
 swift build "${flags[@]}"

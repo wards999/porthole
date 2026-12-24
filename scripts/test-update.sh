@@ -5,9 +5,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Build machines only."; exit 1; }
 work="$RUNNER_TEMP/update"; mkdir -p "$work" shots
-TESTING=1 VERSION=99.0.0 bash scripts/build-app.sh > /dev/null
+quietly() { "$@" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }; }
+TESTING=1 VERSION=99.0.0 quietly bash scripts/build-app.sh
 cp build/Porthole-99.0.0.dmg "$work/"
-TESTING=1 bash scripts/build-app.sh > /dev/null
+TESTING=1 quietly bash scripts/build-app.sh
 pkill -x Porthole || true; sleep 1
 installed=/Applications/Porthole.app
 rm -rf "$installed"; ditto build/Porthole.app "$installed"
