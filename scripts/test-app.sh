@@ -72,6 +72,8 @@ expect "nothing quits with the feature off" yes "$(running)"
 previews() {
 porthole
 documents 2
+# The first panel ever drawn on a new machine is slow, so it is only timed. The next must be prompt.
+"$drive" hover TextEdit; echo "USES: first panel on a new machine: within $("$drive" first-panel)"; "$drive" away
 "$drive" hover TextEdit; screencapture -x shots/preview-two.png || true
 expect "two windows make two tiles" 468x184 "$("$drive" panel)"
 "$drive" away

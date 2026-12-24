@@ -95,6 +95,10 @@ case "never-quit": // Tick an app in the menu bar menu, as a person would.
 case "away": move(CGPoint(x: 400, y: 300)); usleep(1_000_000)
 case "panel": // Prints the panel's size, or "none".
     print(panel().map { "\(Int($0.width))x\(Int($0.height))" } ?? "none")
+case "first-panel": // Waits for the panel and prints how long it took after pointing.
+    let start = Date()
+    _ = wait(10, "the first panel") { panel() }
+    print(String(format: "%.1f s", 1.5 + Date().timeIntervalSince(start)))
 case "pick": // Click the middle of the panel's first tile.
     guard let p = panel() else { fail("no panel") }
     click(CGPoint(x: p.minX + 120, y: p.midY))
