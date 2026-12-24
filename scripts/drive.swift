@@ -106,6 +106,17 @@ case "settings-click": // Click something in the settings window by name, or the
     let window = settings()
     let f = frame(wait(5, "\(args[2]) in settings") { item(args[2], in: window) })
     click(args.count > 3 ? CGPoint(x: f.maxX - 8, y: f.midY) : center(f))
+case "allow-pictures": // macOS asks about the first picture in the middle of the screen, over whatever is there.
+    for _ in 0..<30 {
+        let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        let asked = all.filter { $0["kCGWindowLayer"] as? Int != 0 && $0["kCGWindowOwnerName"] as? String != "Porthole" }
+            .compactMap { CGRect(dictionaryRepresentation: $0["kCGWindowBounds"] as! NSDictionary) }
+            .first { (240...320).contains($0.width) && (300...420).contains($0.height) }
+        guard let asked else { usleep(100_000); continue }
+        click(CGPoint(x: asked.midX, y: asked.minY + asked.height * 0.82)); usleep(1_000_000)
+        exit(0)
+    }
+    print("DRIVE: no question about pictures")
 case "settings-close":
     click(center(frame(get(settings(), "AXCloseButton") as! AXUIElement)))
 case "never-quit": // Tick an app in the menu bar menu, as a person would.

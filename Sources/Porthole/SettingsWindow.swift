@@ -47,17 +47,13 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         NSApp.setActivationPolicy(.regular) // An ordinary window, in the Dock and the app switcher while it is open.
         NSApp.mainMenu = mainMenu()
 
-        let columns = NSStackView(views: [leftColumn(), previewSection()])
-        columns.alignment = .top
-        columns.spacing = 16
-        columns.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
-
+        let content = content()
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "Porthole Settings"
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.contentView = columns
-        window.setContentSize(columns.fittingSize)
+        window.contentView = content
+        window.setContentSize(content.fittingSize)
         window.center()
         self.window = window
 
@@ -73,12 +69,23 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
 
     // MARK: Layout
 
-    private func leftColumn() -> NSView {
-        let column = NSStackView(views: [quitSection(), generalSection()])
-        column.orientation = .vertical
-        column.alignment = .leading
-        column.spacing = 16
-        return column
+    private func content() -> NSView {
+        let quit = quitSection(), general = generalSection(), previews = previewSection()
+        let view = NSView()
+        [quit, general, previews].forEach(view.addSubview)
+        let gap: CGFloat = 16
+        NSLayoutConstraint.activate([
+            quit.topAnchor.constraint(equalTo: view.topAnchor, constant: gap),
+            quit.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: gap),
+            general.topAnchor.constraint(equalTo: quit.bottomAnchor, constant: gap),
+            general.leadingAnchor.constraint(equalTo: quit.leadingAnchor),
+            general.bottomAnchor.constraint(equalTo: previews.bottomAnchor), // The list of apps takes up the slack.
+            previews.topAnchor.constraint(equalTo: quit.topAnchor),
+            previews.leadingAnchor.constraint(equalTo: quit.trailingAnchor, constant: gap),
+            previews.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -gap),
+            previews.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -gap),
+        ])
+        return view
     }
 
     private func quitSection() -> NSView {
@@ -93,7 +100,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        scroll.heightAnchor.constraint(equalToConstant: 188).isActive = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
 
         let menu = NSMenu()
         menu.delegate = self
@@ -126,6 +133,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         rows.column(at: 0).xPlacement = .trailing
         rows.rowAlignment = .firstBaseline
         rows.rowSpacing = 10
+        rows.setContentHuggingPriority(.required, for: .horizontal)
         sizeLabel.widthAnchor.constraint(equalToConstant: 60).isActive = true
         size.widthAnchor.constraint(equalToConstant: 220).isActive = true
         delay.widthAnchor.constraint(equalToConstant: 220).isActive = true
@@ -143,24 +151,26 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         stack.alignment = .leading
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
-        let box = NSBox()
-        box.boxType = .custom
-        box.titlePosition = .noTitle
-        box.borderWidth = 0
-        box.cornerRadius = 10
-        box.fillColor = .quaternarySystemFill
-        box.contentViewMargins = .zero
-        box.contentView?.addSubview(stack)
-        if let content = box.contentView {
-            NSLayoutConstraint.activate([
-                box.widthAnchor.constraint(equalToConstant: width),
-                stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
-                stack.trailingAnchor.constraint(lessThanOrEqualTo: content.trailingAnchor, constant: -16),
-                stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 14),
-                stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-            ])
+        stack.distribution = .fill
+        let group = Group()
+        group.translatesAutoresizingMaskIntoConstraints = false
+        group.addSubview(stack)
+        NSLayoutConstraint.activate([
+            group.widthAnchor.constraint(equalToConstant: width),
+            stack.leadingAnchor.constraint(equalTo: group.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: group.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: group.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: group.bottomAnchor, constant: -16),
+        ])
+        return group
+    }
+
+    private final class Group: NSView {
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() { // Again whenever light or dark mode changes.
+            layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
+            layer?.cornerRadius = 10
         }
-        return box
     }
 
     private func caption(_ text: String) -> NSTextField {

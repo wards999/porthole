@@ -30,7 +30,7 @@ expect() { # what, wanted, got
 running() { pgrep -x TextEdit > /dev/null && echo yes || echo no; }
 documents() { # how many
   pkill -x TextEdit || true; sleep 1
-  for n in $(seq "$1"); do echo "Document $n" > "build/doc$n.txt"; open -a TextEdit "build/doc$n.txt"; "$drive" shown $edit "$n"; done
+  for n in $(seq "$1"); do echo "Document $n" > "build/doc$n.txt"; open -F -a TextEdit "build/doc$n.txt"; "$drive" shown $edit "$n"; done
   sleep 2
 }
 porthole() { # launch options
@@ -102,7 +102,7 @@ documents 2
 expect "dragging the size to its end is saved" 2 "$(defaults read $settings previewSize)"
 "$drive" away; "$drive" hover TextEdit; "$drive" first-panel > /dev/null; screencapture -x shots/preview-large.png || true
 expect "and previews are that size at once" 908x348 "$("$drive" panel)"
-"$drive" away
+"$drive" away; "$drive" allow-pictures
 "$drive" settings-click "Use Standard Size and Delay"; sleep 1
 "$drive" hover TextEdit
 expect "and go back to the standard size" 468x184 "$("$drive" panel)"
