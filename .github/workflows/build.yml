@@ -6,41 +6,81 @@ on:
     paths-ignore: ["**.md"]
   workflow_dispatch:
 permissions:
-  contents: write # To publish a release when a version is tagged.
+  contents: read
 concurrency:
   group: ${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  app:
+  unit:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - run: swift test
+  app:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
       - name: Build the app
         env:
           MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
           MAC_SIGN_PASSWORD: ${{ secrets.MAC_SIGN_PASSWORD }}
-        run: |
-          bash scripts/build-app.sh
-          mkdir dist && cp build/*.dmg dist/
+        run: bash scripts/build-app.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Porthole
-          path: dist/*.dmg
-      - name: Try the app and measure it
-        run: bash scripts/test-app.sh
-      - name: Try an update
-        run: bash scripts/test-update.sh
-      - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          [ -f "dist/Porthole-${GITHUB_REF_NAME#v}.dmg" ] # The tag must match the version in build-app.sh.
-          gh release create "$GITHUB_REF_NAME" dist/*.dmg --title "Porthole ${GITHUB_REF_NAME#v}" --generate-notes
+          path: build/*.dmg
+  update:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/test-update.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-update
           path: shots
+  try:
+    needs: app
+    runs-on: macos-26
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [red-button, previews, uses-idle, uses-after]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: Porthole
+          path: dist
+      - name: Take the app out of its disk image
+        run: |
+          hdiutil attach dist/*.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
+          mkdir -p build && ditto "$RUNNER_TEMP/dmg/Porthole.app" build/Porthole.app
+      - run: bash scripts/test-app.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-${{ matrix.part }}
+          path: shots
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [unit, app, update, try]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Porthole
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [ -f "dist/Porthole-${GITHUB_REF_NAME#v}.dmg" ] # The tag must match the version in build-app.sh.
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg --title "Porthole ${GITHUB_REF_NAME#v}" --generate-notes

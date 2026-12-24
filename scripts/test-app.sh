@@ -1,9 +1,12 @@
 #!/bin/bash
-# Works the built app the way a person would, then measures what it uses.
+# Works the built app the way a person would, or measures what it uses.
+# Usage: test-app.sh red-button | previews | uses-idle | uses-after. The parts don't depend on each
+# other, so build machines run them side by side.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Build machines only."; exit 1; }
+part="$1"
 mkdir -p shots
 swiftc -O scripts/drive.swift -o build/drive
 drive="$PWD/build/drive"
@@ -37,7 +40,7 @@ porthole() { # launch options
 }
 defaults write $edit NSQuitAlwaysKeepsWindows -bool false
 
-echo "== Red button"
+red_button() {
 porthole
 documents 1; "$drive" red-button $edit; sleep 5
 expect "red button on the only window quits" no "$(running)"
@@ -57,8 +60,9 @@ expect "an app on the Never Quit list stays open" yes "$(running)"
 porthole -quitOnClose NO
 documents 1; "$drive" red-button $edit; sleep 5
 expect "nothing quits with the feature off" yes "$(running)"
+}
 
-echo "== Dock previews"
+previews() {
 porthole
 documents 2
 "$drive" hover TextEdit; screencapture -x shots/preview-two.png || true
@@ -77,20 +81,23 @@ expect "and puts the panel away" none "$("$drive" panel)"
 porthole -previews NO
 "$drive" hover TextEdit
 expect "no panel with the feature off" none "$("$drive" panel)"
+}
 
-echo "== What it uses"
 seconds() { ps -o time= -p "$1" | awk -F: '{ print ($1 * 60) + $2 }'; }
 measure() {
   local pid before after; pid="$(pgrep -x Porthole)"
-  sleep 15; before="$(seconds "$pid")"; sleep 60; after="$(seconds "$pid")"
-  echo "USES: $1: processor $(echo "$after - $before" | bc) s in 60 s, $(footprint -p "$pid" 2> /dev/null | grep -m1 -oE 'Footprint: [0-9.]+ [KMG]B' || echo 'memory not read')"
+  sleep 10; before="$(seconds "$pid")"; sleep 30; after="$(seconds "$pid")"
+  echo "USES: $1: processor $(echo "$after - $before" | bc) s in 30 s, $(footprint -p "$pid" 2> /dev/null | grep -m1 -oE 'Footprint: [0-9.]+ [KMG]B' || echo 'memory not read')"
   echo "USES: $1: $(top -l 2 -s 10 -pid "$pid" -stats cpu,idlew,mem | tail -1 | awk '{ print "cpu " $1 "%, idle wakeups " $2 ", memory " $3 }')"
 }
-"$drive" away
-porthole; measure "just opened"
-for _ in $(seq 20); do "$drive" hover TextEdit; "$drive" away; done
-measure "after 20 previews"
-footprint -p "$(pgrep -x Porthole)" 2> /dev/null | sed -n '1,25p' | sed 's/^/DETAIL: /' || true
+uses_idle() { "$drive" away; porthole; measure "just opened"; }
+uses_after() {
+  documents 2; porthole
+  for _ in $(seq 10); do "$drive" hover TextEdit; "$drive" away; done
+  measure "after 10 previews"
+  footprint -p "$(pgrep -x Porthole)" 2> /dev/null | sed -n '1,25p' | sed 's/^/DETAIL: /' || true
+}
 
+"${part//-/_}"
 [ "$failures" = 0 ] || { echo "$failures failed"; exit 1; }
 echo "All passed"
