@@ -40,9 +40,9 @@ func shown(_ id: String) -> Int {
     let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
     return all.filter { $0["kCGWindowOwnerPID"] as? pid_t == pid && $0["kCGWindowLayer"] as? Int == 0 }.count
 }
-func wait<T>(_ seconds: Int, _ what: String, _ find: () -> T?) -> T {
+func wait<T>(_ seconds: Int, _ what: @autoclosure () -> String, _ find: () -> T?) -> T {
     for _ in 0..<(seconds * 10) { if let found = find() { return found }; usleep(100_000) }
-    fail("waited \(seconds) s for \(what)")
+    fail("waited \(seconds) s for \(what())")
 }
 func windows(_ id: String) -> [AXUIElement] { get(app(id), "AXWindows") as? [AXUIElement] ?? [] }
 func panel() -> CGRect? {
@@ -60,7 +60,7 @@ case "red-button": // Click the front window's red button.
 case "close-quietly": // Close it without the pointer, like Command-W.
     guard let w = windows(args[2]).first, let b = get(w, "AXCloseButton") else { fail("no window") }
     AXUIElementPerformAction(b as! AXUIElement, "AXPress" as CFString)
-case "shown": _ = wait(30, "\(args[3]) windows") { shown(args[2]) == Int(args[3])! ? true : nil }
+case "shown": _ = wait(30, "\(args[3]) windows, now \(shown(args[2]))") { shown(args[2]) == Int(args[3])! ? true : nil }
 case "count": print(windows(args[2]).count)
 case "minimize":
     for w in windows(args[2]) { AXUIElementSetAttributeValue(w, "AXMinimized" as CFString, kCFBooleanTrue) }

@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Build machines only."; exit 1; }
 part="$1"
 mkdir -p shots
+trap 'screencapture -x shots/at-the-end.png || true' EXIT
 swiftc -O scripts/drive.swift -o build/drive
 drive="$PWD/build/drive"
 edit=com.apple.TextEdit
