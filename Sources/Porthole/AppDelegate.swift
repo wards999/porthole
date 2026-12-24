@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.register()
         // An app that has stopped responding must not hold this one up.
-        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1)
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "Porthole")

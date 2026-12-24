@@ -26,7 +26,11 @@ final class Previews {
         let delay = panel == nil ? 0.3 : 0.05
         opening = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            if !Task.isCancelled { self?.show(icon) }
+            // An app can be slow to answer the first time it is asked.
+            for _ in 0..<4 {
+                guard !Task.isCancelled, let self, !self.show(icon) else { return }
+                try? await Task.sleep(for: .seconds(0.25))
+            }
         }
     }
 
@@ -42,12 +46,22 @@ final class Previews {
         panel = nil
     }
 
-    private func show(_ icon: DockIcon, afterClose: Bool = false) {
+    /// False if the app didn't answer, so it is worth asking again.
+    @discardableResult
+    private func show(_ icon: DockIcon, afterClose: Bool = false) -> Bool {
         // Read now rather than on arrival, because a magnified icon grows.
         guard let frame = icon.element.frame.map(flipped),
-              frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterClose && pointerIsNear()),
               let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
-              let windows = openWindows(of: icon.app.processIdentifier)?.filter(\.isMain), !windows.isEmpty else { return hide() }
+              frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterClose && pointerIsNear()) else {
+            // The Dock can mention an icon again just as the pointer moves from it to the panel.
+            if !pointerIsNear() { hide() }
+            return true
+        }
+        guard let windows = openWindows(of: icon.app.processIdentifier)?.filter(\.isMain) else { return icon.app.isTerminated }
+        guard !windows.isEmpty else {
+            hide()
+            return true
+        }
 
         let area = CGSize(width: screen.frame.width - 16, height: screen.frame.height - frame.height - 40)
         let grid = TileGrid(count: windows.count, within: area, vertical: icon.edge != .bottom)
@@ -86,6 +100,7 @@ final class Previews {
             await Thumbnails.take(of: ids, fitting: size, scale: screen.backingScaleFactor) { tiles[$0]?.show($1) }
             panel?.invalidateShadow()
         }
+        return true
     }
 
     private func makePanel() -> NSPanel {

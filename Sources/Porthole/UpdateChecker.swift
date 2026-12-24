@@ -230,7 +230,8 @@ enum UpdateChecker {
             button.keyEquivalent = "\r"
             buttons.append(button)
         }
-        let row = NSStackView(views: buttons)
+        let row = NSStackView()
+        buttons.forEach { row.addView($0, in: .trailing) }
         open([heading(title), body, row], trailing: row)
         note("Message on screen: \(window?.isVisible == true)")
     }

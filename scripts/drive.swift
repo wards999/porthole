@@ -34,6 +34,16 @@ func click(_ p: CGPoint) {
     CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
 }
 func center(_ f: CGRect) -> CGPoint { CGPoint(x: f.midX, y: f.midY) }
+/// Asks the window list rather than the app, so that Porthole is still the first to question it.
+func shown(_ id: String) -> Int {
+    guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.processIdentifier else { return 0 }
+    let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    return all.filter { $0["kCGWindowOwnerPID"] as? pid_t == pid && $0["kCGWindowLayer"] as? Int == 0 }.count
+}
+func wait<T>(_ seconds: Int, _ what: String, _ find: () -> T?) -> T {
+    for _ in 0..<(seconds * 10) { if let found = find() { return found }; usleep(100_000) }
+    fail("waited \(seconds) s for \(what)")
+}
 func windows(_ id: String) -> [AXUIElement] { get(app(id), "AXWindows") as? [AXUIElement] ?? [] }
 func panel() -> CGRect? {
     let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
@@ -45,19 +55,21 @@ guard AXIsProcessTrusted() else { fail("no Accessibility permission") }
 let args = CommandLine.arguments
 switch args[1] {
 case "red-button": // Click the front window's red button.
-    guard let w = windows(args[2]).first, let b = get(w, "AXCloseButton") else { fail("no window") }
+    let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
     click(center(frame(b as! AXUIElement)))
 case "close-quietly": // Close it without the pointer, like Command-W.
     guard let w = windows(args[2]).first, let b = get(w, "AXCloseButton") else { fail("no window") }
     AXUIElementPerformAction(b as! AXUIElement, "AXPress" as CFString)
+case "shown": _ = wait(30, "\(args[3]) windows") { shown(args[2]) == Int(args[3])! ? true : nil }
 case "count": print(windows(args[2]).count)
 case "minimize":
     for w in windows(args[2]) { AXUIElementSetAttributeValue(w, "AXMinimized" as CFString, kCFBooleanTrue) }
 case "minimized": print(windows(args[2]).filter { get($0, "AXMinimized") as? Bool == true }.count)
 case "hover": // Point at an app's Dock icon by name.
-    let lists = get(app("com.apple.dock"), "AXChildren") as? [AXUIElement] ?? []
-    let icons = lists.flatMap { get($0, "AXChildren") as? [AXUIElement] ?? [] }
-    guard let icon = icons.first(where: { get($0, "AXTitle") as? String == args[2] }) else { fail("no Dock icon for \(args[2])") }
+    let icon = wait(20, "a Dock icon for \(args[2])") { () -> AXUIElement? in
+        let lists = get(app("com.apple.dock"), "AXChildren") as? [AXUIElement] ?? []
+        return lists.flatMap { get($0, "AXChildren") as? [AXUIElement] ?? [] }.first { get($0, "AXTitle") as? String == args[2] }
+    }
     move(center(frame(icon)))
     usleep(1_500_000)
 case "away": move(CGPoint(x: 400, y: 300)); usleep(1_000_000)

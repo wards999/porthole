@@ -29,7 +29,7 @@ expect() { # what, wanted, got
 running() { pgrep -x TextEdit > /dev/null && echo yes || echo no; }
 documents() { # how many
   pkill -x TextEdit || true; sleep 1
-  for n in $(seq "$1"); do echo "Document $n" > "build/doc$n.txt"; open -a TextEdit "build/doc$n.txt"; sleep 1; done
+  for n in $(seq "$1"); do echo "Document $n" > "build/doc$n.txt"; open -a TextEdit "build/doc$n.txt"; "$drive" shown $edit "$n"; done
   sleep 2
 }
 porthole() { # launch options
