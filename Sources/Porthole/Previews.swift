@@ -1,0 +1,165 @@
+import AppKit
+import ApplicationServices
+import PortholeCore
+
+/// Shows an app's windows beside its Dock icon. The panel and its pictures exist only while on screen.
+@MainActor
+final class Previews {
+    /// Called as a preview's close button is used, so that it counts as a red button.
+    var onClose: (AXUIElement, NSRunningApplication) -> Void = { _, _ in }
+
+    private var panel: NSPanel?
+    private var iconFrame = CGRect.zero
+    private var opening: Task<Void, Never>?
+    private var pictures: Task<Void, Never>?
+    private var leaving: Task<Void, Never>?
+    private var monitor: Any?
+
+    func hover(_ icon: DockIcon?) {
+        opening?.cancel()
+        guard let icon else {
+            // With the panel up, the pointer may be on its way there: `pointerMoved` decides.
+            if panel == nil { hide() }
+            return
+        }
+        watchPointer()
+        let delay = panel == nil ? 0.3 : 0.05
+        opening = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            if !Task.isCancelled { self?.show(icon) }
+        }
+    }
+
+    func hide() {
+        opening?.cancel()
+        pictures?.cancel()
+        leaving?.cancel()
+        leaving = nil
+        monitor.map(NSEvent.removeMonitor)
+        monitor = nil
+        panel?.orderOut(nil)
+        panel?.contentView = nil
+        panel = nil
+    }
+
+    private func show(_ icon: DockIcon, afterClose: Bool = false) {
+        // Read now rather than on arrival, because a magnified icon grows.
+        guard let frame = icon.element.frame.map(flipped),
+              frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterClose && pointerIsNear()),
+              let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
+              let windows = openWindows(of: icon.app.processIdentifier)?.filter(\.isMain), !windows.isEmpty else { return hide() }
+
+        let area = CGSize(width: screen.frame.width - 16, height: screen.frame.height - frame.height - 40)
+        let grid = TileGrid(count: windows.count, within: area, vertical: icon.edge != .bottom)
+        let content = NSVisualEffectView(frame: CGRect(origin: .zero, size: grid.size))
+        content.material = .popover
+        content.state = .active
+        content.wantsLayer = true
+        content.layer?.cornerRadius = 14
+        content.layer?.masksToBounds = true
+
+        var tiles: [CGWindowID: Tile] = [:]
+        for (index, window) in windows.prefix(grid.shown).enumerated() {
+            let tile = Tile(frame: grid.frame(at: index), title: window.title.isEmpty ? icon.app.localizedName ?? "" : window.title,
+                            icon: icon.app.icon, canClose: window.element != nil)
+            tile.onPick = { [weak self] in
+                self?.hide()
+                bringForward(window, of: icon.app)
+            }
+            tile.onClose = { [weak self] in self?.close(window, icon) }
+            content.addSubview(tile)
+            if let id = window.id { tiles[id] = tile }
+        }
+
+        let panel = self.panel ?? makePanel()
+        self.panel = panel
+        iconFrame = frame
+        panel.contentView = content
+        panel.setFrame(panelFrame(size: grid.size, icon: frame, screen: screen.frame, edge: icon.edge), display: true)
+        panel.orderFrontRegardless()
+        panel.invalidateShadow()
+
+        pictures?.cancel()
+        let size = CGSize(width: grid.tile.width - 2 * Tile.inset, height: grid.tile.height - Tile.titleHeight - Tile.inset)
+        let ids = windows.prefix(grid.shown).compactMap(\.id)
+        pictures = Task { [weak panel] in
+            await Thumbnails.take(of: ids, fitting: size, scale: screen.backingScaleFactor) { tiles[$0]?.show($1) }
+            panel?.invalidateShadow()
+        }
+    }
+
+    private func makePanel() -> NSPanel {
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.level = .popUpMenu // Above the Dock and the name label it shows.
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        return panel
+    }
+
+    /// The pointer is followed only while it is on a Dock icon or the panel is up.
+    private func watchPointer() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self else { return }
+            // Clicks on the panel itself aren't reported here, so this one is somewhere else, such as the Dock icon.
+            if event.type == .leftMouseDown || event.type == .rightMouseDown { self.hide() } else { self.pointerMoved() }
+        }
+    }
+
+    private func pointerMoved() {
+        guard panel != nil, !pointerIsNear() else {
+            leaving?.cancel()
+            leaving = nil
+            return
+        }
+        guard leaving == nil else { return }
+        leaving = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.25))
+            guard !Task.isCancelled, let self else { return }
+            self.leaving = nil
+            if !self.pointerIsNear() { self.hide() }
+        }
+    }
+
+    private func pointerIsNear() -> Bool {
+        guard let panel else { return false }
+        return [panel.frame, iconFrame].contains { $0.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) }
+    }
+
+    private func close(_ window: AppWindow, _ icon: DockIcon) {
+        guard let element = window.element, let button = element.element(kAXCloseButtonAttribute) else { return }
+        onClose(element, icon.app)
+        AXUIElementPerformAction(button, kAXPressAction as CFString)
+        opening?.cancel()
+        opening = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.4))
+            guard !Task.isCancelled, let self, self.panel != nil else { return }
+            self.show(icon, afterClose: true)
+        }
+    }
+}
+
+/// Accessibility measures down from the top of the main screen, AppKit up from its bottom.
+@MainActor
+private func flipped(_ frame: CGRect) -> CGRect {
+    let height = NSScreen.screens.first?.frame.height ?? 0
+    return CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height)
+}
+
+@MainActor
+private func bringForward(_ window: AppWindow, of app: NSRunningApplication) {
+    if app.isHidden { app.unhide() }
+    if window.isMinimized, let element = window.element {
+        AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+    }
+    let moved = window.id.map { Private.bringForward($0, pid: app.processIdentifier) } ?? false
+    if let element = window.element { AXUIElementPerformAction(element, kAXRaiseAction as CFString) }
+    if !moved {
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    }
+}

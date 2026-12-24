@@ -1,0 +1,96 @@
+#!/bin/bash
+# Works the built app the way a person would, then measures what it uses.
+# Throwaway build machines only: it grants itself permissions and closes apps.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "Build machines only."; exit 1; }
+mkdir -p shots
+swiftc -O scripts/drive.swift -o build/drive
+drive="$PWD/build/drive"
+edit=com.apple.TextEdit
+
+allow() { # service, client, 0 for a bundle identifier or 1 for a path
+  sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+    "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('$1', '$2', $3, 2, 4, 1, 'UNUSED', 0);"
+}
+for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do
+  allow $service io.github.wards999.porthole 0
+  allow $service "$drive" 1
+done
+sudo killall tccd || true
+
+failures=0
+expect() { # what, wanted, got
+  if [ "$2" = "$3" ]; then echo "PASS: $1"; else echo "FAIL: $1: wanted $2, got $3"; screencapture -x "shots/fail-$failures.png" || true; failures=$((failures + 1)); fi
+}
+running() { pgrep -x TextEdit > /dev/null && echo yes || echo no; }
+documents() { # how many
+  pkill -x TextEdit || true; sleep 1
+  for n in $(seq "$1"); do echo "Document $n" > "build/doc$n.txt"; open -a TextEdit "build/doc$n.txt"; sleep 1; done
+  sleep 2
+}
+porthole() { # launch options
+  pkill -x Porthole || true; sleep 1
+  open -n build/Porthole.app --args "$@"
+  sleep 4
+  pgrep -x Porthole > /dev/null || { echo "FAIL: Porthole isn't running"; exit 1; }
+}
+defaults write $edit NSQuitAlwaysKeepsWindows -bool false
+
+echo "== Red button"
+porthole
+documents 1; "$drive" red-button $edit; sleep 5
+expect "red button on the only window quits" no "$(running)"
+documents 2; "$drive" red-button $edit; sleep 5
+expect "red button with another window open doesn't quit" yes "$(running)"
+expect "one window is left" 1 "$("$drive" count $edit)"
+"$drive" red-button $edit; sleep 5
+expect "red button on the last window then quits" no "$(running)"
+documents 2; "$drive" minimize $edit; sleep 2; open build/doc1.txt -a TextEdit; sleep 2
+"$drive" red-button $edit; sleep 5
+expect "a minimized window counts as open" yes "$(running)"
+documents 1; "$drive" close-quietly $edit; sleep 5
+expect "closing without the red button doesn't quit" yes "$(running)"
+porthole -excluded "($edit)"
+documents 1; "$drive" red-button $edit; sleep 5
+expect "an app on the Never Quit list stays open" yes "$(running)"
+porthole -quitOnClose NO
+documents 1; "$drive" red-button $edit; sleep 5
+expect "nothing quits with the feature off" yes "$(running)"
+
+echo "== Dock previews"
+porthole
+documents 2
+"$drive" hover TextEdit; screencapture -x shots/preview-two.png || true
+expect "two windows make two tiles" 468x184 "$("$drive" panel)"
+"$drive" away
+expect "the panel goes when the pointer leaves" none "$("$drive" panel)"
+"$drive" hover TextEdit; "$drive" panel-close; sleep 1.5; screencapture -x shots/preview-closed-one.png || true
+expect "closing from a preview closes that window" 1 "$("$drive" count $edit)"
+expect "and leaves the other tile" 240x184 "$("$drive" panel)"
+"$drive" away
+"$drive" minimize $edit; sleep 2
+"$drive" hover TextEdit; screencapture -x shots/preview-minimized.png || true
+"$drive" pick; sleep 2
+expect "picking a minimized window brings it back" 0 "$("$drive" minimized $edit)"
+expect "and puts the panel away" none "$("$drive" panel)"
+porthole -previews NO
+"$drive" hover TextEdit
+expect "no panel with the feature off" none "$("$drive" panel)"
+
+echo "== What it uses"
+seconds() { ps -o time= -p "$1" | awk -F: '{ print ($1 * 60) + $2 }'; }
+measure() {
+  local pid before after; pid="$(pgrep -x Porthole)"
+  sleep 15; before="$(seconds "$pid")"; sleep 60; after="$(seconds "$pid")"
+  echo "USES: $1: processor $(echo "$after - $before" | bc) s in 60 s, $(footprint -p "$pid" 2> /dev/null | grep -m1 -oE 'Footprint: [0-9.]+ [KMG]B' || echo 'memory not read')"
+  echo "USES: $1: $(top -l 2 -s 10 -pid "$pid" -stats cpu,idlew,mem | tail -1 | awk '{ print "cpu " $1 "%, idle wakeups " $2 ", memory " $3 }')"
+}
+"$drive" away
+porthole; measure "just opened"
+for _ in $(seq 20); do "$drive" hover TextEdit; "$drive" away; done
+measure "after 20 previews"
+footprint -p "$(pgrep -x Porthole)" 2> /dev/null | sed -n '1,25p' | sed 's/^/DETAIL: /' || true
+
+[ "$failures" = 0 ] || { echo "$failures failed"; exit 1; }
+echo "All passed"

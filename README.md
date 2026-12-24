@@ -1,0 +1,27 @@
+# Porthole
+
+A small menu bar app for Apple Silicon Macs (macOS 26 or later) that does two things:
+
+- **The red button quits.** Closing an app's last window with the red button quits the app. Apps on the *Never Quit* list are left alone.
+- **Window previews in the Dock.** Point at an app's Dock icon to see its open windows. Click one to go to it, or close it from there.
+
+It does nothing until you click the mouse or point at the Dock, and pictures are kept only while they are on screen.
+
+## Good to know
+
+- Only the red button counts. Command-W, or an app closing its own windows, never quits anything.
+- Windows that are minimized or on another desktop still count as open.
+- Quitting is the ordinary kind, so apps still ask about unsaved work.
+- Finder is never quit.
+- Previews are still pictures, taken fresh each time. Windows on other desktops can be opened from a preview but not closed.
+
+## Permissions
+
+- **Accessibility**, to notice the red button and the Dock.
+- **Screen Recording**, for the pictures. Without it, previews show titles and app icons.
+
+Nothing is saved or sent anywhere. The only time Porthole uses the internet is when you choose *Check for Updates…*, which asks GitHub for the newest version. The app isn't notarized by Apple, so the first time, open it from System Settings > Privacy & Security > Open Anyway.
+
+## Building
+
+`bash scripts/build-app.sh` on a Mac with Xcode 26. `scripts/test-app.sh` works the finished app with a real pointer, on build machines only.

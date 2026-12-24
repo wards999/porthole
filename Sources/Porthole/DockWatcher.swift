@@ -1,0 +1,95 @@
+import AppKit
+import ApplicationServices
+import PortholeCore
+
+/// A running app's icon in the Dock.
+struct DockIcon {
+    let app: NSRunningApplication
+    let element: AXUIElement
+    let edge: DockEdge
+}
+
+/// Hears from the Dock itself which icon the pointer is on, so nothing runs while the Dock isn't in use.
+@MainActor
+final class DockWatcher {
+    var onHover: (DockIcon?) -> Void = { _ in }
+
+    private var list: AXUIElement?
+    private var observer: AXObserver?
+    private var exit: DispatchSourceProcess?
+    private var attaching: Task<Void, Never>?
+
+    func start() {
+        guard observer == nil, attaching == nil else { return }
+        attaching = Task { [weak self] in
+            // The Dock may still be starting, at login or after a restart.
+            for _ in 0..<15 {
+                guard !Task.isCancelled, let self else { return }
+                if self.attach() { break }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            if !Task.isCancelled { self?.attaching = nil }
+        }
+    }
+
+    func stop() {
+        attaching?.cancel()
+        attaching = nil
+        if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) }
+        observer = nil
+        list = nil
+        exit?.cancel()
+        exit = nil
+    }
+
+    private func attach() -> Bool {
+        guard let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first,
+              let list = AXUIElementCreateApplication(dock.processIdentifier).elements(kAXChildrenAttribute)
+                .first(where: { $0.string(kAXRoleAttribute) == kAXListRole }) else { return false }
+
+        var made: AXObserver?
+        let callback: AXObserverCallback = { _, _, _, me in
+            guard let me else { return }
+            MainActor.assumeIsolated { Unmanaged<DockWatcher>.fromOpaque(me).takeUnretainedValue().hoverChanged() }
+        }
+        guard AXObserverCreate(dock.processIdentifier, callback, &made) == .success, let made,
+              AXObserverAddNotification(made, list, kAXSelectedChildrenChangedNotification as CFString,
+                                        Unmanaged.passUnretained(self).toOpaque()) == .success else { return false }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)
+        observer = made
+        self.list = list
+
+        let exit = DispatchSource.makeProcessSource(identifier: dock.processIdentifier, eventMask: .exit, queue: .main)
+        exit.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                self?.stop()
+                self?.start()
+            }
+        }
+        exit.activate()
+        self.exit = exit
+        return true
+    }
+
+    private func hoverChanged() { onHover(hoveredIcon()) }
+
+    private func hoveredIcon() -> DockIcon? {
+        guard let list, let item = list.elements(kAXSelectedChildrenAttribute).first,
+              item.string(kAXSubroleAttribute) == "AXApplicationDockItem",
+              let url = item.value(kAXURLAttribute) as? URL, let app = runningApp(at: url) else { return nil }
+        var edge = DockEdge.bottom
+        if list.string(kAXOrientationAttribute) == kAXVerticalOrientationValue, let frame = item.frame {
+            let screen = NSScreen.screens.first { $0.frame.minX <= frame.midX && frame.midX < $0.frame.maxX }
+            edge = frame.midX < (screen?.frame.midX ?? 0) ? .left : .right
+        }
+        return DockIcon(app: app, element: item, edge: edge)
+    }
+
+    private func runningApp(at url: URL) -> NSRunningApplication? {
+        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        if let app = running.first(where: { $0.bundleURL?.path == url.path }) { return app }
+        // Safari's real location isn't the one the Dock shows.
+        guard let id = Bundle(url: url)?.bundleIdentifier else { return nil }
+        return running.first { $0.bundleIdentifier == id }
+    }
+}
