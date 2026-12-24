@@ -10,8 +10,8 @@ permissions:
 concurrency:
   group: ${{ github.ref }}
   cancel-in-progress: true
-# Apple Silicon machines are sometimes unavailable, so building and most checks use Intel ones. The
-# finished app itself can only run on Apple Silicon.
+# Apple Silicon machines are sometimes unavailable, so only trying the
+# finished app waits for one. Re-run the failed jobs if none was free.
 jobs:
   unit:
     runs-on: macos-26-intel
@@ -46,24 +46,6 @@ jobs:
         with:
           name: screenshots-update
           path: shots
-  try-intel:
-    runs-on: macos-26-intel
-    timeout-minutes: 10
-    env:
-      ARCH: x86_64
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [red-button, previews]
-    steps:
-      - uses: actions/checkout@v5
-      - run: bash scripts/build-app.sh
-      - run: bash scripts/test-app.sh ${{ matrix.part }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screenshots-intel-${{ matrix.part }}
-          path: shots
   try:
     needs: app
     runs-on: macos-26
@@ -90,7 +72,7 @@ jobs:
           path: shots
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [unit, app, update, try-intel, try]
+    needs: [unit, app, update, try]
     runs-on: ubuntu-latest
     permissions:
       contents: write

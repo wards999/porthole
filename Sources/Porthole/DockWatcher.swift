@@ -85,11 +85,12 @@ final class DockWatcher {
         return DockIcon(app: app, element: item, edge: edge)
     }
 
+    /// Asks for the app by name, because the workspace's list of running apps can be out of date for
+    /// one that opened while this app was idle.
     private func runningApp(at url: URL) -> NSRunningApplication? {
-        let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
-        if let app = running.first(where: { $0.bundleURL?.path == url.path }) { return app }
-        // Safari's real location isn't the one the Dock shows.
         guard let id = Bundle(url: url)?.bundleIdentifier else { return nil }
-        return running.first { $0.bundleIdentifier == id }
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { $0.activationPolicy == .regular }
+        // Two copies of an app can share a name. Safari's real location isn't the one the Dock shows.
+        return running.first { $0.bundleURL?.path == url.path } ?? running.first
     }
 }

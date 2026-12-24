@@ -55,6 +55,12 @@ documents 2; "$drive" minimize $edit; sleep 2; open build/doc1.txt -a TextEdit; 
 expect "a minimized window counts as open" yes "$(running)"
 documents 1; "$drive" close-quietly $edit; sleep 5
 expect "closing without the red button doesn't quit" yes "$(running)"
+porthole
+documents 1; "$drive" never-quit TextEdit; sleep 1
+expect "ticking an app in the menu is remembered" 1 "$(defaults read io.github.wards999.porthole excluded | grep -c $edit)"
+"$drive" red-button $edit; sleep 5
+expect "and that app stays open" yes "$(running)"
+defaults delete io.github.wards999.porthole excluded || true
 porthole -excluded "($edit)"
 documents 1; "$drive" red-button $edit; sleep 5
 expect "an app on the Never Quit list stays open" yes "$(running)"

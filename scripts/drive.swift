@@ -72,6 +72,26 @@ case "hover": // Point at an app's Dock icon by name.
     }
     move(center(frame(icon)))
     usleep(1_500_000)
+case "never-quit": // Tick an app in the menu bar menu, as a person would.
+    let extras = wait(5, "the menu bar icon") { get(app("io.github.wards999.porthole"), "AXExtrasMenuBar").map { $0 as! AXUIElement } }
+    guard let icon = (get(extras, "AXChildren") as? [AXUIElement])?.first else { fail("no menu bar icon") }
+    click(center(frame(icon)))
+    func item(_ title: String, in e: AXUIElement) -> AXUIElement? {
+        for child in get(e, "AXChildren") as? [AXUIElement] ?? [] {
+            if get(child, "AXTitle") as? String == title { return child }
+            if let found = item(title, in: child) { return found }
+        }
+        return nil
+    }
+    let never = wait(5, "Never Quit") { item("Never Quit", in: icon) }
+    move(center(frame(never)))
+    let row = wait(5, "\(args[2]) in the menu") { item(args[2], in: never) }
+    usleep(1_000_000)
+    let shot = Process()
+    shot.executableURL = URL(filePath: "/usr/sbin/screencapture")
+    shot.arguments = ["-x", "shots/menu.png"]
+    try? shot.run(); shot.waitUntilExit()
+    AXUIElementPerformAction(row, "AXPress" as CFString)
 case "away": move(CGPoint(x: 400, y: 300)); usleep(1_000_000)
 case "panel": // Prints the panel's size, or "none".
     print(panel().map { "\(Int($0.width))x\(Int($0.height))" } ?? "none")
