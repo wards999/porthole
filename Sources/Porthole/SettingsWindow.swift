@@ -39,6 +39,10 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     private lazy var login = checkbox("Open Porthole at login", #selector(loginChanged))
     private lazy var size = slider("Preview size", Settings.sizes, step: 0.1, #selector(sizeChanged))
     private lazy var delay = slider("Delay", 0...1, step: 0.1, #selector(delayChanged))
+    private let accessibility = NSTextField(labelWithString: "")
+    private let screen = NSTextField(labelWithString: "")
+    private lazy var allowAccessibility = NSButton(title: "Allow…", target: self, action: #selector(askAccessibility))
+    private lazy var allowScreen = NSButton(title: "Allow…", target: self, action: #selector(askScreen))
     private lazy var add = NSPopUpButton(frame: .zero, pullsDown: true)
     private lazy var remove = NSButton(title: "Remove", target: self, action: #selector(removeSelected))
 
@@ -117,7 +121,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
 
     private func generalSection() -> NSView {
         let updates = NSButton(title: "Check for Updates…", target: self, action: #selector(checkForUpdates))
-        return section("General", width: 330, [login, NSStackView(views: [updates, caption("Version \(UpdateChecker.currentVersion)")])])
+        return section("General", width: 330, [NSStackView(views: [accessibility, allowAccessibility]), NSStackView(views: [screen, allowScreen]), login, NSStackView(views: [updates, caption("Version \(UpdateChecker.currentVersion)")])])
     }
 
     private func previewSection() -> NSView {
@@ -214,6 +218,8 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         quit.state = Settings.quitOnClose ? .on : .off
         previews.state = Settings.previews ? .on : .off
         login.state = LoginItem.isOn ? .on : .off
+        show(Permissions.accessibility, "Accessibility", "needed for both features", in: accessibility, allowAccessibility)
+        show(Permissions.screen, "Screen Recording", "needed for pictures", in: screen, allowScreen)
         size.doubleValue = Settings.previewSize
         delay.doubleValue = Settings.previewDelay
         let now = ListedApp.excluded()
@@ -227,6 +233,12 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         delay.isEnabled = Settings.previews
         tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification))
         showSample()
+    }
+
+    private func show(_ allowed: Bool, _ name: String, _ reason: String, in label: NSTextField, _ button: NSButton) {
+        label.stringValue = allowed ? "✓ \(name) allowed" : "⚠️ \(name): \(reason)"
+        label.textColor = allowed ? .secondaryLabelColor : .labelColor
+        button.isHidden = allowed
     }
 
     private func grid(_ scale: Double) -> TileGrid {
@@ -275,6 +287,8 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     @objc private func delayChanged() { Settings.previewDelay = (delay.doubleValue * 10).rounded() / 10; showSample() }
     @objc private func resetPreviews() { Settings.resetPreviews(); refresh() }
     @objc private func loginChanged() { LoginItem.toggle(); refresh() }
+    @objc private func askAccessibility() { Permissions.allowAccessibility() }
+    @objc private func askScreen() { Permissions.allowScreen() }
     @objc private func checkForUpdates() { UpdateChecker.openHelper() }
 
     // MARK: Never quit

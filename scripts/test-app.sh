@@ -1,6 +1,6 @@
 #!/bin/bash
 # Works the built app the way a person would, or measures what it uses.
-# Usage: test-app.sh red-button | previews | settings | uses-idle | uses-after. The parts don't depend on each
+# Usage: test-app.sh red-button | previews | settings | permissions | uses-idle | uses-after. The parts don't depend on each
 # other, so build machines run them side by side.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
@@ -126,6 +126,26 @@ open build/Porthole.app; sleep 3
 expect "opening the app again shows the window" 2 "$(pgrep -x Porthole | wc -l | tr -d ' ')"
 "$drive" settings-close; sleep 3
 defaults delete $settings || true
+}
+
+# Accessibility is allowed only after Porthole is running, as it is for everyone the first time.
+permissions() {
+sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole';"
+sudo killall tccd || true; sleep 1
+porthole
+documents 2
+screencapture -x shots/not-allowed.png || true
+"$drive" hover TextEdit
+expect "no previews before Accessibility is allowed" none "$("$drive" panel)"
+"$drive" away
+allow kTCCServiceAccessibility io.github.wards999.porthole 0; sudo killall tccd || true
+sleep 6
+"$drive" hover TextEdit; "$drive" first-panel > /dev/null || true; screencapture -x shots/no-pictures.png || true
+expect "previews start once it is, without reopening" 468x184 "$("$drive" panel)"
+"$drive" away
+documents 1; "$drive" red-button $edit; sleep 5
+expect "and so does the red button" no "$(running)"
+open build/Porthole.app; sleep 3; screencapture -x shots/settings-permissions.png || true
 }
 
 seconds() { ps -o time= -p "$1" | awk -F: '{ print ($1 * 60) + $2 }'; }

@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let dockWatcher = DockWatcher()
     private let previews = Previews()
     private var statusItem: NSStatusItem?
+    private var waiting: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.register()
@@ -14,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1)
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "dock.rectangle", accessibilityDescription: "Porthole")
+        item.button?.image = menuBarIcon()
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
@@ -28,7 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(permissionsChanged),
                                                             name: Notification.Name("com.apple.accessibility.api"), object: nil)
         Settings.observe(self, #selector(apply)) // The settings window is a separate process.
-        if !AXIsProcessTrusted() { allowAccessibility() }
+        if !Permissions.accessibility { allowAccessibility() }
         apply()
     }
 
@@ -47,14 +48,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// The announcement can be missed or early, so until Accessibility is allowed this also looks for itself.
+    private func waitForPermission() {
+        guard waiting == nil else { return }
+        waiting = Task { [weak self] in
+            while !Permissions.accessibility { try? await Task.sleep(for: .seconds(2)) }
+            self?.waiting = nil
+            self?.apply()
+        }
+    }
+
     /// Turns each feature on or off to match the settings and permissions.
     @objc private func apply() {
-        let allowed = AXIsProcessTrusted()
+        let allowed = Permissions.accessibility
+        if !allowed { waitForPermission() }
         if allowed, Settings.quitOnClose { closeWatcher.start() } else { closeWatcher.stop() }
         if allowed, Settings.previews {
             dockWatcher.start()
             // Once only: after that the menu offers it.
-            if !CGPreflightScreenCaptureAccess(), !UserDefaults.standard.bool(forKey: "askedForScreen") {
+            if !Permissions.screen, !UserDefaults.standard.bool(forKey: "askedForScreen") {
                 UserDefaults.standard.set(true, forKey: "askedForScreen")
                 CGRequestScreenCaptureAccess()
             }
@@ -68,10 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        if !AXIsProcessTrusted() {
+        apply() // Puts right anything that didn't start, such as after the Dock was slow to answer.
+        if !Permissions.accessibility {
             menu.addItem(item("Allow Accessibility…", #selector(allowAccessibility)))
             menu.addItem(.separator())
-        } else if Settings.previews, !CGPreflightScreenCaptureAccess() {
+        } else if Settings.previews, !Permissions.screen {
             menu.addItem(item("Allow Screen Recording for Pictures…", #selector(allowScreen)))
             menu.addItem(.separator())
         }
@@ -123,14 +136,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openSettings() { SettingsDelegate.open() }
     @objc private func checkForUpdates() { UpdateChecker.openHelper() }
 
-    @objc private func allowAccessibility() {
-        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-    }
-
-    @objc private func allowScreen() {
-        if !CGRequestScreenCaptureAccess(),
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
-        }
-    }
+    @objc private func allowAccessibility() { Permissions.allowAccessibility() }
+    @objc private func allowScreen() { Permissions.allowScreen() }
 }
