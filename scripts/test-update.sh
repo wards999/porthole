@@ -4,6 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Build machines only."; exit 1; }
+# Allowed already, so that no setup window opens.
+for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do
+  sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+    "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('$service', 'io.github.wards999.porthole', 0, 2, 4, 1, 'UNUSED', 0);"
+done
+sudo killall tccd || true
 work="$RUNNER_TEMP/update"; mkdir -p "$work" shots
 quietly() { "$@" > "$work/build.log" 2>&1 || { cat "$work/build.log"; exit 1; }; }
 TESTING=1 VERSION=99.0.0 quietly bash scripts/build-app.sh

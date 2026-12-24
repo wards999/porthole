@@ -22,6 +22,8 @@ It does nothing until you click the mouse or point at the Dock, and pictures are
 - **Accessibility**, to notice the red button and the Dock.
 - **Screen Recording**, for the pictures. Without it, previews show titles and app icons.
 
+If either is missing, a setup window explains it and brings up the right macOS dialog.
+
 Nothing is saved or sent anywhere. The only time Porthole uses the internet is when you choose *Check for Updates…*, which asks GitHub for the newest version. The app isn't notarized by Apple, so the first time, open it from System Settings > Privacy & Security > Open Anyway.
 
 ## Building

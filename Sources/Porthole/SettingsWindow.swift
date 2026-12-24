@@ -9,25 +9,6 @@ import UniformTypeIdentifiers
 final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSTableViewDataSource, NSTableViewDelegate {
     static let option = "--settings"
 
-    private static var running: NSRunningApplication?
-
-    /// Called in the menu bar copy.
-    static func open() {
-        if let running, !running.isTerminated {
-            running.activate()
-            return
-        }
-        let options = NSWorkspace.OpenConfiguration()
-        options.createsNewApplicationInstance = true
-        options.arguments = [option]
-        options.addsToRecentItems = false
-        Task {
-            do { running = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: options) } catch { NSSound.beep() }
-        }
-    }
-
-    static func close() { running?.terminate() }
-
     private var window: NSWindow?
     private var excluded: [ListedApp] = []
     private let table = NSTableView()
@@ -49,7 +30,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.register()
         NSApp.setActivationPolicy(.regular) // An ordinary window, in the Dock and the app switcher while it is open.
-        NSApp.mainMenu = mainMenu()
+        NSApp.mainMenu = companionMenu(closing: "Close Settings")
 
         let content = content()
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -195,22 +176,6 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         return slider
     }
 
-    private func mainMenu() -> NSMenu {
-        let app = NSMenu()
-        app.addItem(withTitle: "Hide Settings", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Close Settings", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let file = NSMenu(title: "Window")
-        file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        file.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        let bar = NSMenu()
-        for menu in [app, file] {
-            let item = NSMenuItem()
-            item.submenu = menu
-            bar.addItem(item)
-        }
-        return bar
-    }
-
     // MARK: Showing the settings
 
     /// Also called when the menu in the menu bar changes one.
@@ -282,13 +247,17 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     // MARK: Changing them
 
     @objc private func quitChanged() { Settings.quitOnClose = quit.state == .on; refresh() }
-    @objc private func previewsChanged() { Settings.previews = previews.state == .on; refresh() }
+    @objc private func previewsChanged() {
+        Settings.previews = previews.state == .on
+        if Settings.previews, Permissions.needsSetup { Companion.setup.open() }
+        refresh()
+    }
     @objc private func sizeChanged() { Settings.previewSize = (size.doubleValue * 10).rounded() / 10; showSample() }
     @objc private func delayChanged() { Settings.previewDelay = (delay.doubleValue * 10).rounded() / 10; showSample() }
     @objc private func resetPreviews() { Settings.resetPreviews(); refresh() }
     @objc private func loginChanged() { LoginItem.toggle(); refresh() }
-    @objc private func askAccessibility() { Permissions.allowAccessibility() }
-    @objc private func askScreen() { Permissions.allowScreen() }
+    @objc private func askAccessibility() { Companion.setup.open() }
+    @objc private func askScreen() { Companion.setup.open() }
     @objc private func checkForUpdates() { UpdateChecker.openHelper() }
 
     // MARK: Never quit

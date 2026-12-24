@@ -5,17 +5,18 @@ import ApplicationServices
 enum Permissions {
     /// Needed for both features.
     static var accessibility: Bool { AXIsProcessTrusted() }
-    /// Needed only for the pictures. macOS tells an app that is already open only after it is reopened.
+    /// Needed only for the pictures. An app that is already open isn't told of a change.
     static var screen: Bool { CGPreflightScreenCaptureAccess() }
 
-    static func allowAccessibility() {
+    static var needsSetup: Bool { !accessibility || (Settings.previews && !screen && !Settings.skipPictures) }
+
+    static func askAccessibility() {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
 
-    static func allowScreen() {
-        if !CGRequestScreenCaptureAccess(),
-           let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
-        }
+    static func askScreen() { CGRequestScreenCaptureAccess() }
+
+    static func openSettings(_ page: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(page)") { NSWorkspace.shared.open(url) }
     }
 }

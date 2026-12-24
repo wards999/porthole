@@ -38,6 +38,18 @@ enum Settings {
         store.removeObject(forKey: "previewDelay")
     }
 
+    /// macOS shows its Screen Recording question only once.
+    static var askedForScreen: Bool {
+        get { store.bool(forKey: "askedForScreen") }
+        set { store.set(newValue, forKey: "askedForScreen") }
+    }
+
+    /// Chosen in setup: don't ask for Screen Recording at every start.
+    static var skipPictures: Bool {
+        get { store.bool(forKey: "skipPictures") }
+        set { store.set(newValue, forKey: "skipPictures") }
+    }
+
     /// Bundle identifiers of the apps that are never quit.
     static var excluded: [String] {
         get { store.stringArray(forKey: "excluded") ?? [] }

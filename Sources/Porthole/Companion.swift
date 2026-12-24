@@ -1,0 +1,62 @@
+import AppKit
+
+/// A second copy of the app that shows one window and quits when it closes, so the one in the menu
+/// bar never has to hold any of it in memory.
+@MainActor
+final class Companion {
+    static let settings = Companion(SettingsDelegate.option)
+    static let setup = Companion(SetupDelegate.option)
+
+    private let option: String
+    private var running: NSRunningApplication?
+
+    private init(_ option: String) { self.option = option }
+
+    func open() {
+        if let running, !running.isTerminated {
+            running.activate()
+            return
+        }
+        let options = NSWorkspace.OpenConfiguration()
+        options.createsNewApplicationInstance = true
+        options.arguments = [option]
+        options.addsToRecentItems = false
+        Task {
+            do { running = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: options) } catch { NSSound.beep() }
+        }
+    }
+
+    func close() { running?.terminate() }
+}
+
+/// The menus a window needs for its usual shortcuts.
+@MainActor
+func companionMenu(closing: String) -> NSMenu {
+    let app = NSMenu()
+    app.addItem(withTitle: "Hide", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+    app.addItem(withTitle: closing, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let window = NSMenu(title: "Window")
+    window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+    window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+    let bar = NSMenu()
+    for menu in [app, window] {
+        let item = NSMenuItem()
+        item.submenu = menu
+        bar.addItem(item)
+    }
+    return bar
+}
+
+/// Quits every other copy. A small shell waits for them and this one, then opens the app again.
+@MainActor
+func reopenPorthole(deleting old: URL? = nil) throws {
+    let me = ProcessInfo.processInfo.processIdentifier
+    let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
+        .filter { $0.processIdentifier != me }
+    let shell = Process()
+    shell.executableURL = URL(filePath: "/bin/sh")
+    shell.arguments = ["-c", #"old="$1"; app="$2"; shift 2; for p; do while kill -0 "$p" 2>/dev/null; do sleep 0.2; done; done; [ -z "$old" ] || /bin/rm -rf "$old"; /usr/bin/open "$app""#,
+                       "sh", old?.path ?? "", Bundle.main.bundleURL.path, String(me)] + others.map { String($0.processIdentifier) }
+    try shell.run()
+    others.forEach { $0.terminate() }
+}

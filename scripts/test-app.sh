@@ -128,23 +128,37 @@ expect "opening the app again shows the window" 2 "$(pgrep -x Porthole | wc -l |
 defaults delete $settings || true
 }
 
-# Accessibility is allowed only after Porthole is running, as it is for everyone the first time.
+# From no permissions at all, as it is for everyone the first time.
 permissions() {
+copies() { pgrep -x Porthole | wc -l | tr -d ' '; }
 sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole';"
 sudo killall tccd || true; sleep 1
 porthole
+screencapture -x shots/setup-1-start.png || true
+expect "a window explains what is missing" 2 "$(copies)"
+"$drive" settings-click "Allow Accessibility…"; sleep 3; screencapture -x shots/setup-2-macos-asks.png || true
+expect "and brings up the question from macOS" yes "$(pgrep -x universalAccessAuthWarn > /dev/null && echo yes || echo no)"
+pkill -x universalAccessAuthWarn || true
+"$drive" settings-click "Open System Settings"; sleep 6; screencapture -x shots/setup-3-list.png || true
+pkill -x "System Settings" || true
 documents 2
-screencapture -x shots/not-allowed.png || true
 "$drive" hover TextEdit
 expect "no previews before Accessibility is allowed" none "$("$drive" panel)"
 "$drive" away
 allow kTCCServiceAccessibility io.github.wards999.porthole 0; sudo killall tccd || true
-sleep 6
-"$drive" hover TextEdit; "$drive" first-panel > /dev/null || true; screencapture -x shots/no-pictures.png || true
+sleep 6; screencapture -x shots/setup-4-half.png || true
+"$drive" hover TextEdit; "$drive" first-panel > /dev/null || true
 expect "previews start once it is, without reopening" 468x184 "$("$drive" panel)"
 "$drive" away
+allow kTCCServiceScreenCapture io.github.wards999.porthole 0; sudo killall tccd || true
+sleep 6; screencapture -x shots/setup-5-done.png || true
+"$drive" settings-click Done; sleep 6
+expect "finishing leaves only the menu bar copy" 1 "$(copies)"
+"$drive" hover TextEdit; "$drive" first-panel > /dev/null || true; sleep 1; screencapture -x shots/setup-6-pictures.png || true
+expect "with previews" 468x184 "$("$drive" panel)"
+"$drive" away; "$drive" allow-pictures
 documents 1; "$drive" red-button $edit; sleep 5
-expect "and so does the red button" no "$(running)"
+expect "and the red button working" no "$(running)"
 open build/Porthole.app; sleep 3; screencapture -x shots/settings-permissions.png || true
 }
 

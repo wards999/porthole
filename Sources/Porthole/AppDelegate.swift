@@ -29,22 +29,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(permissionsChanged),
                                                             name: Notification.Name("com.apple.accessibility.api"), object: nil)
         Settings.observe(self, #selector(apply)) // The settings window is a separate process.
-        if !Permissions.accessibility { allowAccessibility() }
         apply()
+        if Permissions.needsSetup { Companion.setup.open() }
     }
 
     /// Opening the app again, from Applications or Spotlight, shows its window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        SettingsDelegate.open()
+        (Permissions.needsSetup ? Companion.setup : Companion.settings).open()
         return false
     }
 
-    func applicationWillTerminate(_ notification: Notification) { SettingsDelegate.close() }
+    func applicationWillTerminate(_ notification: Notification) { Companion.settings.close() }
 
     @objc private func permissionsChanged() {
         Task { // The announcement comes slightly before the change.
             try? await Task.sleep(for: .seconds(1))
             apply()
+            if !Permissions.accessibility { Companion.setup.open() } // Taken away while running.
         }
     }
 
@@ -65,11 +66,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if allowed, Settings.quitOnClose { closeWatcher.start() } else { closeWatcher.stop() }
         if allowed, Settings.previews {
             dockWatcher.start()
-            // Once only: after that the menu offers it.
-            if !Permissions.screen, !UserDefaults.standard.bool(forKey: "askedForScreen") {
-                UserDefaults.standard.set(true, forKey: "askedForScreen")
-                CGRequestScreenCaptureAccess()
-            }
         } else {
             dockWatcher.stop()
             previews.hide()
@@ -82,10 +78,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         apply() // Puts right anything that didn't start, such as after the Dock was slow to answer.
         if !Permissions.accessibility {
-            menu.addItem(item("Allow Accessibility…", #selector(allowAccessibility)))
+            menu.addItem(item("Allow Accessibility…", #selector(openSetup)))
             menu.addItem(.separator())
         } else if Settings.previews, !Permissions.screen {
-            menu.addItem(item("Allow Screen Recording for Pictures…", #selector(allowScreen)))
+            menu.addItem(item("Allow Screen Recording for Pictures…", #selector(openSetup)))
             menu.addItem(.separator())
         }
         menu.addItem(item("Red Button Quits Apps", #selector(toggleQuit), on: Settings.quitOnClose))
@@ -125,7 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleQuit() { Settings.quitOnClose.toggle(); apply() }
-    @objc private func togglePreviews() { Settings.previews.toggle(); apply() }
+    @objc private func togglePreviews() {
+        Settings.previews.toggle()
+        apply()
+        if Settings.previews, Permissions.needsSetup { Companion.setup.open() }
+    }
 
     @objc private func toggleExcluded(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
@@ -133,9 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleLogin() { LoginItem.toggle() }
-    @objc private func openSettings() { SettingsDelegate.open() }
+    @objc private func openSettings() { Companion.settings.open() }
     @objc private func checkForUpdates() { UpdateChecker.openHelper() }
 
-    @objc private func allowAccessibility() { Permissions.allowAccessibility() }
-    @objc private func allowScreen() { Permissions.allowScreen() }
+    @objc private func openSetup() { Companion.setup.open() }
 }

@@ -113,7 +113,7 @@ enum UpdateChecker {
         Task {
             do {
                 let old = try await Task.detached { try await replace(app, with: update) }.value
-                reopen(app, deleting: old)
+                reopen(deleting: old)
             } catch {
                 show("Version \(update.version) wasn't installed",
                      error.localizedDescription + " You still have version \(currentVersion).", offersPage: true)
@@ -195,22 +195,13 @@ enum UpdateChecker {
         return process.terminationStatus == 0
     }
 
-    /// A small shell waits for both copies to quit, deletes the old version and opens the new one.
-    private static func reopen(_ app: URL, deleting old: URL) {
-        let me = ProcessInfo.processInfo.processIdentifier
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "")
-            .filter { $0.processIdentifier != me }
-        let shell = Process()
-        shell.executableURL = URL(filePath: "/bin/sh")
-        shell.arguments = ["-c", #"old="$1"; app="$2"; shift 2; for p; do while kill -0 "$p" 2>/dev/null; do sleep 0.2; done; done; /bin/rm -rf "$old"; /usr/bin/open "$app""#,
-                           "sh", old.path, app.path, String(me)] + others.map { String($0.processIdentifier) }
+    private static func reopen(deleting old: URL) {
         do {
-            try shell.run()
+            try reopenPorthole(deleting: old)
         } catch {
             show("The new version is installed", "Quit Porthole and open it again to use it.")
             return
         }
-        others.forEach { $0.terminate() }
         NSApp.terminate(nil)
     }
 
