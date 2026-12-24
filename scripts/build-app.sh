@@ -4,14 +4,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version="${VERSION:-0.1.0}" # VERSION is only for trying an update on build machines.
+version="${VERSION:-0.2.0}" # VERSION is only for trying an update on build machines.
 flags=(-c release --arch "${ARCH:-arm64}" -Xswiftc -Osize)
 # Lets an update come from this disk. Never used for the app people download.
 [ "${TESTING:-}" = 1 ] && flags+=(-Xswiftc -DTESTING)
 swift build "${flags[@]}"
 app="build/Porthole.app"
 rm -rf build
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/AppIcon.iconset
+for size in 16 32 128 256 512; do
+  sips -z $size $size Icon/icon.png --out "build/AppIcon.iconset/icon_${size}x${size}.png" > /dev/null
+  sips -z $((size * 2)) $((size * 2)) Icon/icon.png --out "build/AppIcon.iconset/icon_${size}x${size}@2x.png" > /dev/null
+done
+iconutil -c icns build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
+rm -rf build/AppIcon.iconset
 cp "$(swift build "${flags[@]}" --show-bin-path)/Porthole" "$app/Contents/MacOS/Porthole"
 strip -x "$app/Contents/MacOS/Porthole"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -20,6 +26,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>io.github.wards999.porthole</string>
 <key>CFBundleName</key><string>Porthole</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundleExecutable</key><string>Porthole</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Works the built app the way a person would, or measures what it uses.
-# Usage: test-app.sh red-button | previews | uses-idle | uses-after. The parts don't depend on each
+# Usage: test-app.sh red-button | previews | settings | uses-idle | uses-after. The parts don't depend on each
 # other, so build machines run them side by side.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
@@ -90,6 +90,42 @@ expect "and puts the panel away" none "$("$drive" panel)"
 porthole -previews NO
 "$drive" hover TextEdit
 expect "no panel with the feature off" none "$("$drive" panel)"
+}
+
+settings() {
+local settings=io.github.wards999.porthole
+defaults delete $settings || true
+porthole
+documents 2
+"$drive" menu Settings…
+"$drive" settings-click "Preview size" end; sleep 1; screencapture -x shots/settings-large.png || true
+expect "dragging the size to its end is saved" 2 "$(defaults read $settings previewSize)"
+"$drive" away; "$drive" hover TextEdit; "$drive" first-panel > /dev/null; screencapture -x shots/preview-large.png || true
+expect "and previews are that size at once" 908x348 "$("$drive" panel)"
+"$drive" away
+"$drive" settings-click "Use Standard Size and Delay"; sleep 1
+"$drive" hover TextEdit
+expect "and go back to the standard size" 468x184 "$("$drive" panel)"
+"$drive" away
+"$drive" settings-click "Add App"; sleep 1; screencapture -x shots/settings-add.png || true
+"$drive" settings-click TextEdit; sleep 1; screencapture -x shots/settings-list.png || true
+expect "an app added in the window is on the list" 1 "$(defaults read $settings excluded | grep -c $edit)"
+documents 1; "$drive" red-button $edit; sleep 5
+expect "and stays open" yes "$(running)"
+"$drive" settings-click TextEdit; sleep 1; "$drive" settings-click Remove; sleep 1
+expect "removing it takes it off the list" 0 "$(defaults read $settings excluded | grep -c $edit || true)"
+documents 1; "$drive" red-button $edit; sleep 5
+expect "and it quits again" no "$(running)"
+"$drive" settings-click "Quit an app when its last window is closed"; sleep 1
+documents 1; "$drive" red-button $edit; sleep 5
+expect "turning the red button off in the window works at once" yes "$(running)"
+expect "the window is a second copy" 2 "$(pgrep -x Porthole | wc -l | tr -d ' ')"
+"$drive" settings-close; sleep 3
+expect "which is gone once closed" 1 "$(pgrep -x Porthole | wc -l | tr -d ' ')"
+open build/Porthole.app; sleep 3
+expect "opening the app again shows the window" 2 "$(pgrep -x Porthole | wc -l | tr -d ' ')"
+"$drive" settings-close; sleep 3
+defaults delete $settings || true
 }
 
 seconds() { ps -o time= -p "$1" | awk -F: '{ print ($1 * 60) + $2 }'; }

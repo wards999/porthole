@@ -15,13 +15,15 @@ public struct TileGrid: Equatable, Sendable {
     /// Fewer than asked for only when even the smallest tiles can't all fit.
     public let shown: Int
 
-    public init(count: Int, within area: CGSize, vertical: Bool) {
+    public init(count: Int, within area: CGSize, vertical: Bool, scale: CGFloat = 1) {
         func fit(_ length: CGFloat, _ tile: CGFloat) -> Int {
             max(1, Int((length - 2 * Self.padding + Self.gap) / (tile + Self.gap)))
         }
         var tile = Self.fullTile, across = 1, down = 1
-        for scale in [1, 0.8, 0.6] as [CGFloat] {
-            tile = CGSize(width: Self.fullTile.width * scale, height: Self.fullTile.height * scale)
+        // The size asked for, or the largest smaller one that lets every window in.
+        let smallest = min(scale, 0.6)
+        for scale in [scale, scale * 0.8, scale * 0.6, smallest].filter({ $0 >= smallest }) {
+            tile = CGSize(width: (Self.fullTile.width * scale).rounded(), height: (Self.fullTile.height * scale).rounded())
             across = fit(area.width, tile.width)
             down = fit(area.height, tile.height)
             if across * down >= count { break }

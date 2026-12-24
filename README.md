@@ -5,6 +5,8 @@ A small menu bar app for Apple Silicon Macs (macOS 26 or later) that does two th
 - **The red button quits.** Closing an app's last window with the red button quits the app. Apps on the *Never Quit* list are left alone.
 - **Window previews in the Dock.** Point at an app's Dock icon to see its open windows. Click one to go to it, or close it from there.
 
+*Settings…* in the menu opens a window for the preview size and delay, the *Never Quit* list and the rest.
+
 It does nothing until you click the mouse or point at the Dock, and pictures are kept only while they are on screen.
 
 ## Good to know

@@ -8,7 +8,9 @@ final class UpdateDelegate: NSObject, NSApplicationDelegate {
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared
-    let delegate: NSApplicationDelegate = CommandLine.arguments.contains(UpdateChecker.option) ? UpdateDelegate() : AppDelegate()
+    let options = CommandLine.arguments
+    let delegate: NSApplicationDelegate = options.contains(UpdateChecker.option) ? UpdateDelegate()
+        : options.contains(SettingsDelegate.option) ? SettingsDelegate() : AppDelegate()
     app.delegate = delegate
     withExtendedLifetime(delegate) { app.run() } // The app itself doesn't keep its delegate alive.
 }

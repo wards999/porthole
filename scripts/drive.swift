@@ -51,6 +51,33 @@ func panel() -> CGRect? {
         .compactMap { CGRect(dictionaryRepresentation: $0["kCGWindowBounds"] as! NSDictionary) }.first
 }
 
+func item(_ title: String, in e: AXUIElement) -> AXUIElement? {
+    for child in get(e, "AXChildren") as? [AXUIElement] ?? [] {
+        if ["AXTitle", "AXDescription", "AXValue"].contains(where: { get(child, $0) as? String == title }) { return child }
+        if let found = item(title, in: child) { return found }
+    }
+    return nil
+}
+func openMenu() -> AXUIElement {
+    let extras = wait(5, "the menu bar icon") { get(app("io.github.wards999.porthole"), "AXExtrasMenuBar").map { $0 as! AXUIElement } }
+    guard let icon = (get(extras, "AXChildren") as? [AXUIElement])?.first else { fail("no menu bar icon") }
+    click(center(frame(icon)))
+    return icon
+}
+/// The settings window, which belongs to a second copy of Porthole. Brought to the front first.
+func settings() -> AXUIElement {
+    let copy = wait(10, "the settings copy") {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "io.github.wards999.porthole").first { $0.activationPolicy == .regular }
+    }
+    let e = AXUIElementCreateApplication(copy.processIdentifier)
+    let window = wait(5, "the settings window") { (get(e, "AXWindows") as? [AXUIElement])?.first }
+    if get(e, "AXFrontmost") as? Bool != true {
+        AXUIElementSetAttributeValue(e, "AXFrontmost" as CFString, kCFBooleanTrue)
+        usleep(500_000)
+    }
+    return window
+}
+
 guard AXIsProcessTrusted() else { fail("no Accessibility permission") }
 let args = CommandLine.arguments
 switch args[1] {
@@ -72,17 +99,17 @@ case "hover": // Point at an app's Dock icon by name.
     }
     move(center(frame(icon)))
     usleep(1_500_000)
+case "menu": // Choose an item from the menu bar menu.
+    let icon = openMenu()
+    AXUIElementPerformAction(wait(5, args[2]) { item(args[2], in: icon) }, "AXPress" as CFString)
+case "settings-click": // Click something in the settings window by name, or the far end of it.
+    let window = settings()
+    let f = frame(wait(5, "\(args[2]) in settings") { item(args[2], in: window) })
+    click(args.count > 3 ? CGPoint(x: f.maxX - 8, y: f.midY) : center(f))
+case "settings-close":
+    click(center(frame(get(settings(), "AXCloseButton") as! AXUIElement)))
 case "never-quit": // Tick an app in the menu bar menu, as a person would.
-    let extras = wait(5, "the menu bar icon") { get(app("io.github.wards999.porthole"), "AXExtrasMenuBar").map { $0 as! AXUIElement } }
-    guard let icon = (get(extras, "AXChildren") as? [AXUIElement])?.first else { fail("no menu bar icon") }
-    click(center(frame(icon)))
-    func item(_ title: String, in e: AXUIElement) -> AXUIElement? {
-        for child in get(e, "AXChildren") as? [AXUIElement] ?? [] {
-            if get(child, "AXTitle") as? String == title { return child }
-            if let found = item(title, in: child) { return found }
-        }
-        return nil
-    }
+    let icon = openMenu()
     let never = wait(5, "Never Quit") { item("Never Quit", in: icon) }
     move(center(frame(never)))
     let row = wait(5, "\(args[2]) in the menu") { item(args[2], in: never) }

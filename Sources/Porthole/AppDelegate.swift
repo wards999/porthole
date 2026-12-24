@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -28,9 +27,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // macOS announces when any app's Accessibility permission changes.
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(permissionsChanged),
                                                             name: Notification.Name("com.apple.accessibility.api"), object: nil)
+        Settings.observe(self, #selector(apply)) // The settings window is a separate process.
         if !AXIsProcessTrusted() { allowAccessibility() }
         apply()
     }
+
+    /// Opening the app again, from Applications or Spotlight, shows its window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        SettingsDelegate.open()
+        return false
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { SettingsDelegate.close() }
 
     @objc private func permissionsChanged() {
         Task { // The announcement comes slightly before the change.
@@ -40,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Turns each feature on or off to match the settings and permissions.
-    private func apply() {
+    @objc private func apply() {
         let allowed = AXIsProcessTrusted()
         if allowed, Settings.quitOnClose { closeWatcher.start() } else { closeWatcher.stop() }
         if allowed, Settings.previews {
@@ -74,34 +82,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(never)
         menu.addItem(item("Window Previews in the Dock", #selector(togglePreviews), on: Settings.previews))
         menu.addItem(.separator())
-        menu.addItem(item("Open at Login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled))
+        menu.addItem(item("Open at Login", #selector(toggleLogin), on: LoginItem.isOn))
+        menu.addItem(item("Settings…", #selector(openSettings)))
         menu.addItem(item("Check for Updates…", #selector(checkForUpdates)))
         menu.addItem(item("Quit Porthole", #selector(NSApplication.terminate(_:)), target: NSApp))
     }
 
     private func neverQuitMenu() -> NSMenu {
-        var names: [String: (name: String, icon: NSImage?)] = [:]
-        for id in Settings.excluded {
-            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
-            names[id] = (url.map { FileManager.default.displayName(atPath: $0.path) } ?? id,
-                         url.map { NSWorkspace.shared.icon(forFile: $0.path) })
-        }
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            guard let id = app.bundleIdentifier, id != "com.apple.finder" else { continue }
-            names[id] = (app.localizedName ?? id, app.icon)
-        }
         let menu = NSMenu()
         menu.autoenablesItems = false
         let hint = item("Open an app to see it here", nil)
         hint.isEnabled = false
         menu.addItem(hint)
         menu.addItem(.separator())
-        for (id, app) in names.sorted(by: { $0.value.name.localizedStandardCompare($1.value.name) == .orderedAscending }) {
-            let row = item(app.name, #selector(toggleExcluded), on: Settings.excluded.contains(id))
-            row.representedObject = id
-            let icon = app.icon?.copy() as? NSImage
-            icon?.size = NSSize(width: 16, height: 16)
-            row.image = icon
+        for app in ListedApp.sorted(ListedApp.excluded() + ListedApp.addable()) {
+            let row = item(app.name, #selector(toggleExcluded), on: Settings.excluded.contains(app.id))
+            row.representedObject = app.id
+            row.image = app.icon
             menu.addItem(row)
         }
         return menu
@@ -122,16 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Settings.excluded.contains(id) { Settings.excluded.removeAll { $0 == id } } else { Settings.excluded.append(id) }
     }
 
-    @objc private func toggleLogin() {
-        do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() }
-            if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
-        } catch {
-            NSApp.activate()
-            NSAlert(error: error).runModal()
-        }
-    }
-
+    @objc private func toggleLogin() { LoginItem.toggle() }
+    @objc private func openSettings() { SettingsDelegate.open() }
     @objc private func checkForUpdates() { UpdateChecker.openHelper() }
 
     @objc private func allowAccessibility() {

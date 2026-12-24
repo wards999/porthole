@@ -23,7 +23,7 @@ final class Previews {
             return
         }
         watchPointer()
-        let delay = panel == nil ? 0.3 : 0.05
+        let delay = panel == nil ? Settings.previewDelay : 0.05
         opening = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             // An app can be slow to answer the first time it is asked.
@@ -64,7 +64,7 @@ final class Previews {
         }
 
         let area = CGSize(width: screen.frame.width - 16, height: screen.frame.height - frame.height - 40)
-        let grid = TileGrid(count: windows.count, within: area, vertical: icon.edge != .bottom)
+        let grid = TileGrid(count: windows.count, within: area, vertical: icon.edge != .bottom, scale: Settings.previewSize)
         let content = NSVisualEffectView(frame: CGRect(origin: .zero, size: grid.size))
         content.material = .popover
         content.state = .active
@@ -97,7 +97,7 @@ final class Previews {
         let size = CGSize(width: grid.tile.width - 2 * Tile.inset, height: grid.tile.height - Tile.titleHeight - Tile.inset)
         let ids = windows.prefix(grid.shown).compactMap(\.id)
         pictures = Task { [weak panel] in
-            await Thumbnails.take(of: ids, fitting: size, scale: screen.backingScaleFactor) { tiles[$0]?.show($1) }
+            await Thumbnails.take(of: ids, fitting: size, scale: screen.backingScaleFactor) { tiles[$0]?.show(NSImage(cgImage: $1, size: .zero)) }
             panel?.invalidateShadow()
         }
         return true

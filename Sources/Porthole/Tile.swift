@@ -52,9 +52,9 @@ final class Tile: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ image: CGImage) {
+    func show(_ image: NSImage) {
         picture.imageScaling = .scaleProportionallyUpOrDown
-        picture.image = NSImage(cgImage: image, size: .zero)
+        picture.image = image
     }
 
     @objc private func closePressed() { onClose() }

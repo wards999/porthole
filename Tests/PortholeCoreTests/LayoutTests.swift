@@ -15,9 +15,17 @@ private let screen = CGRect(x: 0, y: 0, width: 1470, height: 956)
     #expect(grid.columns == 1 && grid.rows == 3)
 }
 
-@Test(arguments: [1, 2, 7, 20, 60, 500], [true, false])
-func everyTileIsInsideThePanelAndThePanelFits(count: Int, vertical: Bool) {
-    let grid = TileGrid(count: count, within: screen.size, vertical: vertical)
+@Test func chosenSizeIsUsedUntilWindowsNoLongerFit() {
+    let one = TileGrid(count: 1, within: screen.size, vertical: false, scale: 2)
+    #expect(one.tile == CGSize(width: 440, height: 328))
+    let many = TileGrid(count: 40, within: screen.size, vertical: false, scale: 2)
+    #expect(many.tile.width < 440 && many.shown == 40)
+    #expect(TileGrid(count: 1, within: screen.size, vertical: false, scale: 0.6).tile == CGSize(width: 132, height: 98))
+}
+
+@Test(arguments: [1, 2, 7, 20, 60, 500], [(true, 1.0), (false, 1.0), (true, 2.0), (false, 2.0), (true, 0.6), (false, 0.6)])
+func everyTileIsInsideThePanelAndThePanelFits(count: Int, setup: (vertical: Bool, scale: Double)) {
+    let grid = TileGrid(count: count, within: screen.size, vertical: setup.vertical, scale: setup.scale)
     let panel = CGRect(origin: .zero, size: grid.size)
     #expect(panel.width <= screen.width && panel.height <= screen.height)
     #expect(grid.columns * grid.rows >= grid.shown)
