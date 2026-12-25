@@ -47,6 +47,23 @@ func companionMenu(closing: String) -> NSMenu {
     return bar
 }
 
+/// Waits for the listed processes to go, then opens the app. macOS can turn that down while it is still catching
+/// up with the old copy going, so this looks for the new one and asks again until it is there and stays.
+private let reopening = #"""
+old="$1"; app="$2"; shift 2
+for p; do while kill -0 "$p" 2>/dev/null; do sleep 0.2; done; done
+[ -z "$old" ] || /bin/rm -rf "$old"
+for try in 1 2 3 4 5 6 7 8 9 10; do
+  /usr/bin/open "$app"
+  seen=0
+  for look in 1 2 3 4 5 6 7 8; do
+    sleep 0.5
+    if /bin/ps -axo comm= | /usr/bin/grep -qF "$app/Contents/MacOS/"; then seen=$((seen + 1)); else seen=0; fi
+    [ "$seen" = 4 ] && exit 0
+  done
+done
+"""#
+
 /// Quits every other copy. A small shell waits for them and this one, then opens the app again.
 @MainActor
 func reopenPorthole(deleting old: URL? = nil) throws {
@@ -55,8 +72,8 @@ func reopenPorthole(deleting old: URL? = nil) throws {
         .filter { $0.processIdentifier != me }
     let shell = Process()
     shell.executableURL = URL(filePath: "/bin/sh")
-    shell.arguments = ["-c", #"old="$1"; app="$2"; shift 2; for p; do while kill -0 "$p" 2>/dev/null; do sleep 0.2; done; done; [ -z "$old" ] || /bin/rm -rf "$old"; /usr/bin/open "$app""#,
-                       "sh", old?.path ?? "", Bundle.main.bundleURL.path, String(me)] + others.map { String($0.processIdentifier) }
+    shell.arguments = ["-c", reopening, "sh", old?.path ?? "", Bundle.main.bundleURL.path, String(me)]
+        + others.map { String($0.processIdentifier) }
     try shell.run()
     others.forEach { $0.terminate() }
 }

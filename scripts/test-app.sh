@@ -14,7 +14,7 @@ drive="$PWD/build/drive"
 edit=com.apple.TextEdit
 
 allow() { # service, client, 0 for a bundle identifier or 1 for a path
-  sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+  sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" \
     "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('$1', '$2', $3, 2, 4, 1, 'UNUSED', 0);"
 }
 for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do
@@ -205,7 +205,7 @@ defaults delete $settings || true
 # From no permissions at all, as it is for everyone the first time.
 permissions() {
 copies() { pgrep -x Porthole | wc -l | tr -d ' '; }
-sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole';"
+sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole';"
 sudo killall tccd || true; sleep 1
 porthole
 screencapture -x shots/setup-1-start.png || true
@@ -236,7 +236,7 @@ documents 1; "$drive" red-button $edit; sleep 5
 expect "and the red button working" no "$(running)"
 open build/Porthole.app; sleep 3; screencapture -x shots/settings-permissions.png || true
 # Again, but Porthole never hears the announcement.
-sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole' AND service = 'kTCCServiceAccessibility';"
+sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole' AND service = 'kTCCServiceAccessibility';"
 sudo killall tccd || true; sleep 1
 porthole
 allow kTCCServiceAccessibility io.github.wards999.porthole 0; sudo killall tccd || true
