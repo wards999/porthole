@@ -53,9 +53,9 @@ expect "red button on the last window then quits" no "$(running)"
 documents 2; "$drive" minimize $edit; sleep 2; open build/doc1.txt -a TextEdit; sleep 2
 "$drive" red-button $edit; sleep 5
 expect "a minimized window counts as open" yes "$(running)"
-for n in 1 2 3 4 5; do
-documents 1; "$drive" red-button-quickly $edit; sleep 5
-expect "a very quick click quits too ($n)" no "$(running)"
+for try in 1 2 3 4 5 6; do
+porthole; documents 1; "$drive" red-button-quickly $edit; sleep 5
+expect "a very quick first click quits too ($try)" no "$(running)"
 done
 documents 1; "$drive" close-quietly $edit; sleep 5
 expect "closing without the red button doesn't quit" yes "$(running)"

@@ -94,9 +94,15 @@ case "red-button-quickly": // No pause between pressing and letting go, so the w
     let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
     let p = center(frame(b as! AXUIElement))
     move(p); usleep(300_000)
-    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
+    for _ in 0..<5 { // A click can be lost on its way, which says nothing about Porthole.
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
+        }
+        usleep(1_000_000)
+        if shown(args[2]) == 0 { exit(0) }
+        print("DRIVE: the click didn't land")
     }
+    fail("the window wouldn't close")
 case "close-quietly": // Close it without the pointer, like Command-W.
     guard let w = windows(args[2]).first, let b = get(w, "AXCloseButton") else { fail("no window") }
     AXUIElementPerformAction(b as! AXUIElement, "AXPress" as CFString)
