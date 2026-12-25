@@ -7,6 +7,7 @@ final class Tile: NSView {
     static let titleHeight: CGFloat = 32
 
     private static let titleStart: CGFloat = 32
+    private static let roomForButtons: CGFloat = 180
 
     var onPick: () -> Void = {}
     var onAction: (Action) -> Void = { _ in }
@@ -25,12 +26,14 @@ final class Tile: NSView {
         }
     }
 
+    private let small = NSImageView()
     private let picture = NSImageView()
+    private var hasPicture = false
     private let label: NSTextField
     private let canClose: Bool
     private var buttons: [NSButton] = []
 
-    init(frame: CGRect, title: String, icon: NSImage?, actions: [Action]) {
+    init(frame: CGRect, title: String, icon: NSImage? = nil, actions: [Action]) {
         label = NSTextField(labelWithString: title)
         canClose = actions.contains(.close)
         super.init(frame: frame)
@@ -38,7 +41,7 @@ final class Tile: NSView {
         layer?.cornerRadius = 10
 
         let top = frame.height - Self.titleHeight
-        let small = NSImageView(frame: CGRect(x: Self.inset, y: top + 7, width: 18, height: 18))
+        small.frame = CGRect(x: Self.inset, y: top + 7, width: 18, height: 18)
         small.image = icon
         addSubview(small)
 
@@ -54,13 +57,20 @@ final class Tile: NSView {
         picture.wantsLayer = true
         addSubview(picture)
 
+        // Beside the title there is only room for both in a wide tile. In a narrow one the buttons go over the corner of
+        // the picture, in colours of their own because a window can be any colour.
+        let narrow = frame.width < Self.roomForButtons
         for (index, action) in actions.reversed().enumerated() { // From the right, where closing always is.
             let image = NSImage(systemSymbolName: action.look.symbol, accessibilityDescription: action.look.name) ?? NSImage()
             let button = NSButton(image: image, target: self, action: #selector(pressed))
             button.tag = action.rawValue
             button.isBordered = false
-            button.frame = CGRect(x: frame.width - 26 - CGFloat(index) * 22, y: top + 6, width: 20, height: 20)
-            button.contentTintColor = .secondaryLabelColor
+            button.frame = CGRect(x: frame.width - 26 - CGFloat(index) * 22, y: narrow ? top - 24 : top + 6, width: 20, height: 20)
+            if narrow {
+                button.symbolConfiguration = .init(paletteColors: [.white, .darkGray])
+            } else {
+                button.contentTintColor = .secondaryLabelColor
+            }
             button.isHidden = true
             addSubview(button)
             buttons.append(button)
@@ -74,7 +84,13 @@ final class Tile: NSView {
 
     required init?(coder: NSCoder) { nil }
 
+    func show(icon: NSImage) {
+        small.image = icon
+        if !hasPicture { picture.image = icon }
+    }
+
     func show(_ image: NSImage) {
+        hasPicture = true
         picture.imageScaling = .scaleProportionallyUpOrDown
         picture.image = image
         // Follows the window's own outline, so a white window still stands out from a pale panel.
@@ -90,8 +106,9 @@ final class Tile: NSView {
     private func highlight(_ on: Bool) {
         layer?.backgroundColor = on ? NSColor.labelColor.withAlphaComponent(0.12).cgColor : nil
         buttons.forEach { $0.isHidden = !on }
-        // The title makes room for the buttons.
-        label.frame.size.width = (on ? buttons.last?.frame.minX ?? bounds.width - Self.inset : bounds.width - Self.inset) - Self.titleStart
+        // The title makes room for buttons beside it.
+        let end = on && bounds.width >= Self.roomForButtons ? buttons.last?.frame.minX : nil
+        label.frame.size.width = (end ?? bounds.width - Self.inset) - Self.titleStart
         onPoint(on)
     }
 

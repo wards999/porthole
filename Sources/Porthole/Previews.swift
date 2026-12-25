@@ -76,7 +76,7 @@ final class Previews {
         var tiles: [CGWindowID: Tile] = [:]
         for (index, window) in windows.prefix(grid.shown).enumerated() {
             let tile = Tile(frame: grid.frame(at: index), title: window.title.isEmpty ? icon.app.localizedName ?? "" : window.title,
-                            icon: icon.app.icon, actions: actions(for: window))
+                            actions: actions(for: window))
             tile.onPick = { [weak self] in
                 self?.hide()
                 bringForward(window, of: icon.app)
@@ -105,6 +105,11 @@ final class Previews {
         let size = CGSize(width: grid.tile.width - 2 * Tile.inset, height: grid.tile.height - Tile.titleHeight - Tile.inset)
         let ids = windows.prefix(grid.shown).compactMap(\.id)
         let waiting = tiles, scale = screen.backingScaleFactor
+        let all = content.subviews.compactMap { $0 as? Tile }, app = icon.app
+        Task {
+            guard let image = await Thumbnails.icon(of: app, scale: scale) else { return }
+            all.forEach { $0.show(icon: image) }
+        }
         pictures = Task { [weak panel] in
             await Thumbnails.take(of: ids, fitting: size, scale: scale) { waiting[$0]?.show(NSImage(cgImage: $1, size: .zero)) }
             panel?.invalidateShadow()

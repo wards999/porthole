@@ -53,6 +53,10 @@ expect "red button on the last window then quits" no "$(running)"
 documents 2; "$drive" minimize $edit; sleep 2; open build/doc1.txt -a TextEdit; sleep 2
 "$drive" red-button $edit; sleep 5
 expect "a minimized window counts as open" yes "$(running)"
+for n in 1 2 3 4 5; do
+documents 1; "$drive" red-button-quickly $edit; sleep 5
+expect "a very quick click quits too ($n)" no "$(running)"
+done
 documents 1; "$drive" close-quietly $edit; sleep 5
 expect "closing without the red button doesn't quit" yes "$(running)"
 porthole
@@ -153,10 +157,11 @@ open -F -a TextEdit "build/A much longer document name than would ever fit.txt";
 porthole; look light
 expect "the pointer can cross the Dock's label to the panel" 696x184 "$("$drive" hover TextEdit; "$drive" cross; "$drive" panel)"
 "$drive" away
-defaults write -g AppleInterfaceStyle Dark; killall Dock; sleep 4
+porthole -previewSize 0.6; look light-small
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'; sleep 4
 documents 2; porthole -previewSize 0.6; look dark-small
 porthole; look dark
-defaults delete -g AppleInterfaceStyle || true
+osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
 }
 
 settings() {

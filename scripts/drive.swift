@@ -90,6 +90,13 @@ switch args[1] {
 case "red-button": // Click the front window's red button.
     let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
     click(center(frame(b as! AXUIElement)))
+case "red-button-quickly": // No pause between pressing and letting go, so the window is gone almost at once.
+    let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
+    let p = center(frame(b as! AXUIElement))
+    move(p); usleep(300_000)
+    for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
+    }
 case "close-quietly": // Close it without the pointer, like Command-W.
     guard let w = windows(args[2]).first, let b = get(w, "AXCloseButton") else { fail("no window") }
     AXUIElementPerformAction(b as! AXUIElement, "AXPress" as CFString)

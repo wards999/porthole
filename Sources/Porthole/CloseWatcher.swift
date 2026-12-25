@@ -10,7 +10,6 @@ import PortholeCore
 final class CloseWatcher {
     private struct Closing {
         let app: NSRunningApplication
-        let window: AXUIElement
         let started = Date()
     }
 
@@ -41,10 +40,20 @@ final class CloseWatcher {
               let pid = info[kCGWindowOwnerPID as String] as? pid_t,
               let app = NSRunningApplication(processIdentifier: pid), mayQuit(app) else { return }
 
-        let hit = AXUIElementCreateApplication(pid).elements(kAXWindowsAttribute).filter {
+        let windows = AXUIElementCreateApplication(pid).elements(kAXWindowsAttribute)
+        let hit = windows.filter {
             $0.element(kAXCloseButtonAttribute)?.frame?.contains(point) == true
         }
-        if let window = hit.first(where: { Private.windowID($0) == id }) ?? hit.first { watch(window, of: app) }
+        if let window = hit.first(where: { Private.windowID($0) == id }) ?? hit.first {
+            watch(window, of: app)
+        } else if info[kCGWindowLayer as String] as? Int == 0, !windows.contains(where: { Private.windowID($0) == id }), !isOnScreen(id) {
+            watch(nil, of: app) // A quick click can close the window before the app has said where its red button was.
+        }
+    }
+
+    private func isOnScreen(_ id: CGWindowID) -> Bool {
+        let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first
+        return info?[kCGWindowIsOnscreen as String] as? Bool == true
     }
 
     private func mayQuit(_ app: NSRunningApplication) -> Bool {
@@ -52,11 +61,11 @@ final class CloseWatcher {
         app.activationPolicy == .regular && !app.isTerminated && !Settings.isExcluded(app.bundleIdentifier)
     }
 
-    /// Call as the window's red button is pressed.
-    func watch(_ window: AXUIElement, of app: NSRunningApplication) {
+    /// Call as the window's red button is pressed, without the window if it has already gone.
+    func watch(_ window: AXUIElement?, of app: NSRunningApplication) {
         guard monitor != nil, mayQuit(app) else { return }
         forget()
-        closing = Closing(app: app, window: window)
+        closing = Closing(app: app)
 
         // Tells us when the window goes, even if a "Save changes?" question comes first.
         var made: AXObserver?
@@ -64,7 +73,7 @@ final class CloseWatcher {
             guard let me else { return }
             MainActor.assumeIsolated { Unmanaged<CloseWatcher>.fromOpaque(me).takeUnretainedValue().check(after: [0.2]) }
         }
-        if AXObserverCreate(app.processIdentifier, callback, &made) == .success, let made {
+        if let window, AXObserverCreate(app.processIdentifier, callback, &made) == .success, let made {
             AXObserverAddNotification(made, window, kAXUIElementDestroyedNotification as CFString,
                                       Unmanaged.passUnretained(self).toOpaque())
             CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(made), .commonModes)

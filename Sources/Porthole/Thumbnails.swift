@@ -1,9 +1,16 @@
 import AppKit
 import ScreenCaptureKit
 
-/// None of this runs on the main thread: macOS can take seconds to answer, such as just after its permission
-/// question, and until then a panel that has been put up wouldn't be drawn.
+/// None of this runs on the main thread: macOS can take seconds to answer, even for an icon it hasn't drawn
+/// before, and until then a panel that has been put up wouldn't appear.
 enum Thumbnails {
+    /// The app's icon, already drawn. Left to itself, an icon is only fetched as the panel is drawn.
+    static func icon(of app: NSRunningApplication, scale: CGFloat) async -> NSImage? {
+        let size = NSSize(width: 32, height: 32)
+        var area = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        return app.icon?.cgImage(forProposedRect: &area, context: nil, hints: nil).map { NSImage(cgImage: $0, size: size) }
+    }
+
     /// One small still picture per window. macOS does the shrinking, so no full-size copies are held for these.
     static func take(of ids: [CGWindowID], fitting size: CGSize, scale: CGFloat,
                      each: @escaping @MainActor @Sendable (CGWindowID, CGImage) -> Void) async {
