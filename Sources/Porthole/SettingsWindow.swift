@@ -17,6 +17,9 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     private let delayLabel = NSTextField(labelWithString: "")
     private lazy var quit = checkbox("Quit an app when its last window is closed", #selector(quitChanged))
     private lazy var previews = checkbox("Show an app's windows when pointing at its Dock icon", #selector(previewsChanged))
+    private lazy var peek = checkbox("Show the whole window when pointing at its preview", #selector(peekChanged))
+    private lazy var several = checkbox("Only for apps with more than one window", #selector(severalChanged))
+    private lazy var dockClick = NSPopUpButton(frame: .zero, pullsDown: false)
     private lazy var login = checkbox("Open Porthole at login", #selector(loginChanged))
     private lazy var size = slider("Preview size", Settings.sizes, step: 0.1, #selector(sizeChanged))
     private lazy var delay = slider("Delay", 0...1, step: 0.1, #selector(delayChanged))
@@ -55,14 +58,16 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     // MARK: Layout
 
     private func content() -> NSView {
-        let quit = quitSection(), general = generalSection(), previews = previewSection()
+        let quit = quitSection(), clicks = clickSection(), general = generalSection(), previews = previewSection()
         let view = NSView()
-        [quit, general, previews].forEach(view.addSubview)
+        [quit, clicks, general, previews].forEach(view.addSubview)
         let gap: CGFloat = 16
         NSLayoutConstraint.activate([
             quit.topAnchor.constraint(equalTo: view.topAnchor, constant: gap),
             quit.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: gap),
-            general.topAnchor.constraint(equalTo: quit.bottomAnchor, constant: gap),
+            clicks.topAnchor.constraint(equalTo: quit.bottomAnchor, constant: gap),
+            clicks.leadingAnchor.constraint(equalTo: quit.leadingAnchor),
+            general.topAnchor.constraint(equalTo: clicks.bottomAnchor, constant: gap),
             general.leadingAnchor.constraint(equalTo: quit.leadingAnchor),
             general.bottomAnchor.constraint(equalTo: previews.bottomAnchor), // The list of apps takes up the slack.
             previews.topAnchor.constraint(equalTo: quit.topAnchor),
@@ -85,7 +90,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120).isActive = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
 
         let menu = NSMenu()
         menu.delegate = self
@@ -101,6 +106,14 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         let section = section("Red Button", width: 330, [quit, caption("Never quit these apps:"), scroll, buttons, note])
         scroll.widthAnchor.constraint(equalToConstant: 298).isActive = true
         return section
+    }
+
+    private func clickSection() -> NSView {
+        dockClick.addItems(withTitles: ["Do nothing more", "Minimize its window", "Minimize it if it's the only window"]) // As in DockClick.
+        dockClick.target = self
+        dockClick.action = #selector(dockClickChanged)
+        dockClick.setAccessibilityLabel("Clicking the Dock icon")
+        return section("Dock Icon", width: 330, [caption("Clicking the icon of the app in front:"), dockClick])
     }
 
     private func generalSection() -> NSView {
@@ -127,7 +140,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         delay.widthAnchor.constraint(equalToConstant: 220).isActive = true
 
         let reset = NSButton(title: "Use Standard Size and Delay", target: self, action: #selector(resetPreviews))
-        return section("Dock Previews", width: largest.width + 32, [previews, rows, reset, caption("Actual size:"), sample])
+        return section("Dock Previews", width: largest.width + 32, [previews, several, peek, rows, NSStackView(views: [caption("Actual size:"), reset]), sample])
     }
 
     /// A titled group on a rounded background.
@@ -185,6 +198,9 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     @objc private func refresh() {
         quit.state = Settings.quitOnClose ? .on : .off
         previews.state = Settings.previews ? .on : .off
+        peek.state = Settings.peek ? .on : .off
+        several.state = Settings.severalOnly ? .on : .off
+        dockClick.selectItem(at: Settings.dockClick.rawValue)
         login.state = LoginItem.isOn ? .on : .off
         show(Permissions.accessibility, "Accessibility", "needed for both features", in: accessibility, allowAccessibility)
         show(Permissions.screen, "Screen Recording", "needed for pictures", in: screen, allowScreen)
@@ -199,6 +215,8 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         table.isEnabled = Settings.quitOnClose
         size.isEnabled = Settings.previews
         delay.isEnabled = Settings.previews
+        several.isEnabled = Settings.previews
+        peek.isEnabled = Settings.previews && Permissions.screen
         tableViewSelectionDidChange(Notification(name: NSTableView.selectionDidChangeNotification))
         showSample()
     }
@@ -227,7 +245,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         panel.fillColor = .windowBackgroundColor
         panel.contentViewMargins = .zero
         panel.alphaValue = Settings.previews ? 1 : 0.4
-        let tile = Tile(frame: grid.frame(at: 0), title: "Example window", icon: NSApp.applicationIconImage, canClose: false)
+        let tile = Tile(frame: grid.frame(at: 0), title: "Example window", icon: NSApp.applicationIconImage, actions: [])
         tile.show(Self.exampleWindow)
         panel.contentView?.addSubview(tile)
         sample.subviews = [panel]
@@ -255,6 +273,9 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         if Settings.previews, Permissions.needsSetup { Companion.setup.open() }
         refresh()
     }
+    @objc private func peekChanged() { Settings.peek = peek.state == .on }
+    @objc private func severalChanged() { Settings.severalOnly = several.state == .on }
+    @objc private func dockClickChanged() { Settings.dockClick = Settings.DockClick(rawValue: dockClick.indexOfSelectedItem) ?? .nothing }
     @objc private func sizeChanged() { Settings.previewSize = (size.doubleValue * 10).rounded() / 10; showSample() }
     @objc private func delayChanged() { Settings.previewDelay = (delay.doubleValue * 10).rounded() / 10; showSample() }
     @objc private func resetPreviews() { Settings.resetPreviews(); refresh() }

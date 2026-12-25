@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-version="${VERSION:-0.2.1}" # VERSION is only for trying an update on build machines.
+version="${VERSION:-0.3.0}" # VERSION is only for trying an update on build machines.
 flags=(-c release --arch "${ARCH:-arm64}" -Xswiftc -Osize)
 # Lets an update come from this disk. Never used for the app people download.
 [ "${TESTING:-}" = 1 ] && flags+=(-Xswiftc -DTESTING)

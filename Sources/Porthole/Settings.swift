@@ -8,7 +8,7 @@ enum Settings {
     static let sizes = 0.6...2.0
 
     static func register() {
-        store.register(defaults: ["quitOnClose": true, "previews": true, "previewSize": 1.0, "previewDelay": 0.3])
+        store.register(defaults: ["quitOnClose": true, "previews": true, "previewSize": 1.0, "previewDelay": 0.3, "peek": true])
     }
 
     static var quitOnClose: Bool {
@@ -31,6 +31,25 @@ enum Settings {
     static var previewDelay: Double {
         get { min(max(store.double(forKey: "previewDelay"), 0), 1) }
         set { store.set(newValue, forKey: "previewDelay") }
+    }
+
+    /// Whether pointing at a preview shows the whole window.
+    static var peek: Bool {
+        get { store.bool(forKey: "peek") }
+        set { store.set(newValue, forKey: "peek") }
+    }
+
+    /// Whether an app needs more than one window to get previews.
+    static var severalOnly: Bool {
+        get { store.bool(forKey: "severalOnly") }
+        set { store.set(newValue, forKey: "severalOnly") }
+    }
+
+    /// What clicking the Dock icon of the app in front does.
+    enum DockClick: Int, CaseIterable { case nothing, minimize, minimizeOnly }
+    static var dockClick: DockClick {
+        get { DockClick(rawValue: store.integer(forKey: "dockClick")) ?? .nothing }
+        set { store.set(newValue.rawValue, forKey: "dockClick"); announce() }
     }
 
     static func resetPreviews() {

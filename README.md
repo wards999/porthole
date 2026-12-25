@@ -1,11 +1,12 @@
 # Porthole
 
-A small menu bar app for Apple Silicon Macs (macOS 26 or later) that does two things:
+A small menu bar app for Apple Silicon Macs (macOS 26 or later):
 
 - **The red button quits.** Closing an app's last window with the red button quits the app. Apps on the *Never Quit* list are left alone.
-- **Window previews in the Dock.** Point at an app's Dock icon to see its open windows. Click one to go to it, or close it from there.
+- **Window previews in the Dock.** Point at an app's Dock icon to see its open windows. Rest on one to see the whole window where it is, click to go to it, or minimize, close (middle-click works too) or fill the screen with it from there.
+- **Dock clicks, if you turn them on.** Clicking the Dock icon of the app in front minimizes its window, like the Windows taskbar.
 
-*Settings…* in the menu opens a window for the preview size and delay, the *Never Quit* list and the rest.
+*Settings…* in the menu opens a window for the preview options, Dock clicks, the *Never Quit* list and the rest.
 
 It does nothing until you click the mouse or point at the Dock, and pictures are kept only while they are on screen.
 
@@ -21,7 +22,7 @@ It does nothing until you click the mouse or point at the Dock, and pictures are
 ## Permissions
 
 - **Accessibility**, to notice the red button and the Dock.
-- **Screen Recording**, for the pictures. Without it, previews show titles and app icons.
+- **Screen Recording**, for the pictures. Without it, previews show titles and app icons, and the whole window can't be shown.
 
 If either is missing, a setup window explains it and brings up the right macOS dialog.
 

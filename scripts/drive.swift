@@ -27,6 +27,12 @@ func move(_ p: CGPoint) {
         usleep(10_000)
     }
 }
+func press(_ p: CGPoint, _ down: CGEventType, _ up: CGEventType, _ button: CGMouseButton) {
+    for type in [down, up] {
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: button)!.post(tap: .cghidEventTap)
+        usleep(90_000)
+    }
+}
 func click(_ p: CGPoint) {
     move(p); usleep(200_000)
     CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
@@ -140,6 +146,26 @@ case "first-panel": // Waits for the panel and prints how long it took after poi
     let start = Date()
     _ = wait(10, "the first panel") { panel() }
     print(String(format: "%.1f s", 1.5 + Date().timeIntervalSince(start)))
+case "point": // Rest on one of the panel's tiles, counting from 0.
+    guard let p = panel() else { fail("no panel") }
+    move(CGPoint(x: p.minX + 120 + 228 * Double(args[2])!, y: p.midY)); usleep(2_000_000)
+case "peek": // Prints where the whole-window picture is, or "none".
+    let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    print(all.filter { $0["kCGWindowOwnerName"] as? String == "Porthole" && $0["kCGWindowLayer"] as? Int == 19 }
+        .compactMap { CGRect(dictionaryRepresentation: $0["kCGWindowBounds"] as! NSDictionary) }.first.map { "\($0)" } ?? "none")
+case "where": print(windows(args[2]).first { get($0, "AXTitle") as? String == args[3] }.map { "\(frame($0))" } ?? "none")
+case "full-screen": print(windows(args[2]).contains { get($0, "AXFullScreen") as? Bool == true } ? "yes" : "no")
+case "middle-click": // On the panel's first tile.
+    guard let p = panel() else { fail("no panel") }
+    let spot = CGPoint(x: p.minX + 120, y: p.midY)
+    move(spot); usleep(300_000)
+    press(spot, .otherMouseDown, .otherMouseUp, .center)
+case "panel-button": // The first tile's minimize (2) or full screen (1) button, counting from the right.
+    guard let p = panel() else { fail("no panel") }
+    move(CGPoint(x: p.minX + 120, y: p.midY)); usleep(300_000)
+    click(CGPoint(x: p.minX + 10 + 220 - 16 - 22 * Double(args[2])!, y: p.minY + 10 + 14))
+case "dock-click": // Click where the pointer is.
+    click(CGEvent(source: nil)!.location)
 case "pick": // Click the middle of the panel's first tile.
     guard let p = panel() else { fail("no panel") }
     click(CGPoint(x: p.minX + 120, y: p.midY))

@@ -5,6 +5,7 @@ import ApplicationServices
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let closeWatcher = CloseWatcher()
     private let dockWatcher = DockWatcher()
+    private let dockClicks = DockClicks()
     private let previews = Previews()
     private var statusItem: NSStatusItem?
     private var waiting: Task<Void, Never>?
@@ -22,7 +23,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
 
-        dockWatcher.onHover = { [weak self] in self?.previews.hover($0) }
+        dockWatcher.onHover = { [weak self] in
+            if Settings.previews { self?.previews.hover($0) }
+            if Settings.dockClick != .nothing { self?.dockClicks.hover($0) }
+        }
         previews.onClose = { [weak self] in self?.closeWatcher.watch($0, of: $1) }
 
         // macOS announces when any app's Accessibility permission changes.
@@ -65,12 +69,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let allowed = Permissions.accessibility
         if !allowed { waitForPermission() }
         if allowed, Settings.quitOnClose { closeWatcher.start() } else { closeWatcher.stop() }
-        if allowed, Settings.previews {
-            dockWatcher.start()
-        } else {
-            dockWatcher.stop()
-            previews.hide()
-        }
+        if allowed, Settings.previews || Settings.dockClick != .nothing { dockWatcher.start() } else { dockWatcher.stop() }
+        if !allowed || !Settings.previews { previews.hide() }
+        if !allowed || Settings.dockClick == .nothing { dockClicks.hover(nil) }
     }
 
     // MARK: Menu, built each time it opens

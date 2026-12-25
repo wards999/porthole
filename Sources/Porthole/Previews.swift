@@ -14,6 +14,7 @@ final class Previews {
     private var pictures: Task<Void, Never>?
     private var leaving: Task<Void, Never>?
     private var monitor: Any?
+    private let peek = Peek()
 
     func hover(_ icon: DockIcon?) {
         opening?.cancel()
@@ -39,6 +40,7 @@ final class Previews {
         pictures?.cancel()
         leaving?.cancel()
         leaving = nil
+        peek.hide()
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
         panel?.orderOut(nil)
@@ -48,17 +50,17 @@ final class Previews {
 
     /// False if the app didn't answer, so it is worth asking again.
     @discardableResult
-    private func show(_ icon: DockIcon, afterClose: Bool = false) -> Bool {
+    private func show(_ icon: DockIcon, afterAction: Bool = false) -> Bool {
         // Read now rather than on arrival, because a magnified icon grows.
         guard let frame = icon.element.frame.map(flipped),
               let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
-              frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterClose && pointerIsNear()) else {
+              frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterAction && pointerIsNear()) else {
             // The Dock can mention an icon again just as the pointer moves from it to the panel.
             if !pointerIsNear() { hide() }
             return true
         }
         guard let windows = openWindows(of: icon.app.processIdentifier)?.filter(\.isMain) else { return icon.app.isTerminated }
-        guard !windows.isEmpty else {
+        guard !windows.isEmpty, windows.count > 1 || afterAction || !Settings.severalOnly else {
             hide()
             return true
         }
@@ -75,16 +77,20 @@ final class Previews {
         var tiles: [CGWindowID: Tile] = [:]
         for (index, window) in windows.prefix(grid.shown).enumerated() {
             let tile = Tile(frame: grid.frame(at: index), title: window.title.isEmpty ? icon.app.localizedName ?? "" : window.title,
-                            icon: icon.app.icon, canClose: window.element != nil)
+                            icon: icon.app.icon, actions: actions(for: window))
             tile.onPick = { [weak self] in
                 self?.hide()
                 bringForward(window, of: icon.app)
             }
-            tile.onClose = { [weak self] in self?.close(window, icon) }
+            tile.onAction = { [weak self] in self?.act($0, on: window, icon) }
+            if let id = window.id, Settings.peek {
+                tile.onPoint = { [weak self] on in if on { self?.peek.show(id) } else { self?.peek.leave() } }
+            }
             content.addSubview(tile)
             if let id = window.id { tiles[id] = tile }
         }
 
+        peek.hide()
         let panel = self.panel ?? makePanel()
         self.panel = panel
         iconFrame = frame
@@ -146,22 +152,50 @@ final class Previews {
         return [panel.frame, iconFrame].contains { $0.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) }
     }
 
-    private func close(_ window: AppWindow, _ icon: DockIcon) {
-        guard let element = window.element, let button = element.element(kAXCloseButtonAttribute) else { return }
-        onClose(element, icon.app)
-        AXUIElementPerformAction(button, kAXPressAction as CFString)
+    /// Only what the window can do: a small dialog can't fill the screen, nor a full-screen window be minimized.
+    private func actions(for window: AppWindow) -> [Tile.Action] {
+        guard let element = window.element else { return [] }
+        return Tile.Action.allCases.filter {
+            switch $0 {
+            case .minimize: !window.isMinimized && element.element(kAXMinimizeButtonAttribute)?.value(kAXEnabledAttribute) as? Bool == true
+            case .fullScreen: element.element(kAXFullScreenButtonAttribute) != nil
+            case .close: true
+            }
+        }
+    }
+
+    private func act(_ action: Tile.Action, on window: AppWindow, _ icon: DockIcon) {
+        guard let element = window.element else { return }
+        switch action {
+        case .minimize:
+            AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+        case .fullScreen:
+            hide()
+            bringForward(window, of: icon.app)
+            let on = element.value("AXFullScreen") as? Bool ?? false
+            Task {
+                if window.isMinimized { try? await Task.sleep(for: .seconds(0.6)) } // Until it is out of the Dock.
+                AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, on ? kCFBooleanFalse : kCFBooleanTrue)
+            }
+            return
+        case .close:
+            guard let button = element.element(kAXCloseButtonAttribute) else { return }
+            onClose(element, icon.app)
+            AXUIElementPerformAction(button, kAXPressAction as CFString)
+        }
+        peek.hide()
         opening?.cancel()
         opening = Task { [weak self] in
             try? await Task.sleep(for: .seconds(0.4))
             guard !Task.isCancelled, let self, self.panel != nil else { return }
-            self.show(icon, afterClose: true)
+            self.show(icon, afterAction: true)
         }
     }
 }
 
 /// Accessibility measures down from the top of the main screen, AppKit up from its bottom.
 @MainActor
-private func flipped(_ frame: CGRect) -> CGRect {
+func flipped(_ frame: CGRect) -> CGRect {
     let height = NSScreen.screens.first?.frame.height ?? 0
     return CGRect(x: frame.minX, y: height - frame.maxY, width: frame.width, height: frame.height)
 }

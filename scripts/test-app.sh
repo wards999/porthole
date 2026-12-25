@@ -1,6 +1,6 @@
 #!/bin/bash
 # Works the built app the way a person would, or measures what it uses.
-# Usage: test-app.sh red-button | previews | settings | permissions | uses-idle | uses-after. The parts don't depend on each
+# Usage: test-app.sh red-button | previews | settings | permissions | extras | uses-idle | uses-after. The parts don't depend on each
 # other, so build machines run them side by side.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
@@ -92,6 +92,52 @@ porthole -previews NO
 expect "no panel with the feature off" none "$("$drive" panel)"
 }
 
+extras() {
+porthole
+documents 2
+"$drive" hover TextEdit; "$drive" first-panel > /dev/null; "$drive" away; "$drive" allow-pictures
+"$drive" hover TextEdit; "$drive" point 1; screencapture -x shots/peek.png || true
+expect "resting on a preview shows the whole window in place" "$("$drive" where $edit doc1.txt)" "$("$drive" peek)"
+"$drive" point 0
+expect "and the next one when the pointer moves on" "$("$drive" where $edit doc2.txt)" "$("$drive" peek)"
+"$drive" away
+expect "it goes when the pointer leaves" none "$("$drive" peek)"
+"$drive" hover TextEdit; "$drive" panel-button 2; sleep 2; screencapture -x shots/minimized-from-preview.png || true
+expect "the minimize button minimizes" 1 "$("$drive" minimized $edit)"
+expect "and the panel stays" 468x184 "$("$drive" panel)"
+"$drive" away; "$drive" hover TextEdit; "$drive" middle-click; sleep 2
+expect "middle-click closes" 1 "$("$drive" count $edit)"
+documents 1; "$drive" hover TextEdit; "$drive" panel-button 1; sleep 5; screencapture -x shots/full-screen.png || true
+expect "the full screen button fills the screen" yes "$("$drive" full-screen $edit)"
+documents 2; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
+expect "a Dock click does nothing extra unless turned on" 0 "$("$drive" minimized $edit)"
+"$drive" away
+porthole -peek NO -severalOnly YES
+"$drive" hover TextEdit; "$drive" point 0
+expect "two windows still get previews" 468x184 "$("$drive" panel)"
+expect "no whole window with that off" none "$("$drive" peek)"
+"$drive" away; documents 1; "$drive" hover TextEdit
+expect "one window gets none when set so" none "$("$drive" panel)"
+"$drive" away
+porthole -dockClick 1
+documents 2; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
+expect "a Dock click minimizes the front window" 1 "$("$drive" minimized $edit)"
+"$drive" dock-click; sleep 2
+expect "and another click the next" 2 "$("$drive" minimized $edit)"
+"$drive" dock-click; sleep 2
+expect "then a click brings one back" 1 "$("$drive" minimized $edit)"
+"$drive" away
+open -a Finder; sleep 2; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
+expect "clicking an app that isn't in front only brings it forward" 1 "$("$drive" minimized $edit)"
+"$drive" away
+porthole -dockClick 2 -previews NO
+documents 2; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
+expect "the only-window choice leaves two windows alone" 0 "$("$drive" minimized $edit)"
+"$drive" away; documents 1; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
+expect "and minimizes one, without previews" 1 "$("$drive" minimized $edit)"
+expect "with no panel" none "$("$drive" panel)"
+}
+
 settings() {
 local settings=io.github.wards999.porthole
 defaults delete $settings || true
@@ -116,6 +162,8 @@ expect "and stays open" yes "$(running)"
 expect "removing it takes it off the list" 0 "$(defaults read $settings excluded | grep -c $edit || true)"
 documents 1; "$drive" red-button $edit; sleep 5
 expect "and it quits again" no "$(running)"
+"$drive" settings-click "Clicking the Dock icon"; sleep 1; "$drive" settings-click "Minimize its window"; sleep 1; screencapture -x shots/settings-dock-click.png || true
+expect "the Dock click choice is saved" 1 "$(defaults read $settings dockClick)"
 "$drive" settings-click "Quit an app when its last window is closed"; sleep 1
 documents 1; "$drive" red-button $edit; sleep 5
 expect "turning the red button off in the window works at once" yes "$(running)"
@@ -185,6 +233,10 @@ uses_after() {
   documents 2; porthole
   for _ in $(seq 10); do "$drive" hover TextEdit; "$drive" away; done
   measure "after 10 previews"
+  "$drive" hover TextEdit
+  for _ in $(seq 5); do "$drive" point 1; "$drive" point 0; done
+  echo "USES: while showing a whole window: $(footprint -p "$(pgrep -x Porthole)" 2> /dev/null | grep -m1 -oE 'Footprint: [0-9.]+ [KMG]B')"
+  "$drive" away; measure "after 10 whole windows"
   footprint -p "$(pgrep -x Porthole)" 2> /dev/null | sed -n '1,25p' | sed 's/^/DETAIL: /' || true
 }
 
