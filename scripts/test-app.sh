@@ -141,7 +141,8 @@ expect "with no panel" none "$("$drive" panel)"
 # How it looks, on a coloured background and in dark mode, with a long title.
 look() {
 "$drive" hover TextEdit; "$drive" first-panel > /dev/null || true; "$drive" away; "$drive" allow-pictures
-"$drive" hover TextEdit; sleep 1; screencapture -x "shots/look-$1.png" || true
+"$drive" hover TextEdit; expect "a preview straight after answering macOS ($1)" yes "$([ "$("$drive" panel)" = none ] && echo no || echo yes)"
+sleep 1; screencapture -x "shots/look-$1.png" || true
 "$drive" point 0; "$drive" away
 "$drive" hover TextEdit; "$drive" panel-hover; screencapture -x "shots/look-$1-buttons.png" || true; "$drive" away
 }

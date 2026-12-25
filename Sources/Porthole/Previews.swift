@@ -104,8 +104,9 @@ final class Previews {
         pictures?.cancel()
         let size = CGSize(width: grid.tile.width - 2 * Tile.inset, height: grid.tile.height - Tile.titleHeight - Tile.inset)
         let ids = windows.prefix(grid.shown).compactMap(\.id)
+        let waiting = tiles, scale = screen.backingScaleFactor
         pictures = Task { [weak panel] in
-            await Thumbnails.take(of: ids, fitting: size, scale: screen.backingScaleFactor) { tiles[$0]?.show(NSImage(cgImage: $1, size: .zero)) }
+            await Thumbnails.take(of: ids, fitting: size, scale: scale) { waiting[$0]?.show(NSImage(cgImage: $1, size: .zero)) }
             panel?.invalidateShadow()
         }
         return true

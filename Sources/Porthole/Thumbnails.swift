@@ -1,11 +1,12 @@
 import AppKit
 import ScreenCaptureKit
 
+/// None of this runs on the main thread: macOS can take seconds to answer, such as just after its permission
+/// question, and until then a panel that has been put up wouldn't be drawn.
 enum Thumbnails {
     /// One small still picture per window. macOS does the shrinking, so no full-size copies are held for these.
-    @MainActor
     static func take(of ids: [CGWindowID], fitting size: CGSize, scale: CGFloat,
-                     each: @MainActor (CGWindowID, CGImage) -> Void) async {
+                     each: @escaping @MainActor @Sendable (CGWindowID, CGImage) -> Void) async {
         // Checked first so that hovering over the Dock never brings up a permission question.
         guard !ids.isEmpty, CGPreflightScreenCaptureAccess(),
               let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) else { return }
@@ -14,22 +15,23 @@ enum Thumbnails {
             guard let window = content.windows.first(where: { $0.windowID == id }),
                   window.frame.width > 0, window.frame.height > 0 else { continue }
             let shrink = min(size.width / window.frame.width, size.height / window.frame.height, 1) * scale
-            if let image = await picture(of: window, scale: shrink), !Task.isCancelled { each(id, image) }
+            if let image = await picture(of: window, scale: shrink), !Task.isCancelled { await each(id, image) }
         }
     }
 
     /// One window at full sharpness, and where it is, measured from the top left.
-    @MainActor
     static func whole(_ id: CGWindowID) async -> (image: CGImage, frame: CGRect)? {
         guard CGPreflightScreenCaptureAccess(),
               let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false), !Task.isCancelled,
               let window = content.windows.first(where: { $0.windowID == id }), window.frame.width > 0, window.frame.height > 0 else { return nil }
-        let place = flipped(window.frame)
-        let scale = NSScreen.screens.filter { $0.frame.intersects(place) }.map(\.backingScaleFactor).max() ?? 1
-        return await picture(of: window, scale: scale).map { ($0, window.frame) }
+        let frame = window.frame
+        let scale = await MainActor.run {
+            let place = flipped(frame)
+            return NSScreen.screens.filter { $0.frame.intersects(place) }.map(\.backingScaleFactor).max() ?? 1
+        }
+        return await picture(of: window, scale: scale).map { ($0, frame) }
     }
 
-    @MainActor
     private static func picture(of window: SCWindow, scale: CGFloat) async -> CGImage? {
         let options = SCStreamConfiguration()
         options.width = max(1, Int(window.frame.width * scale))
