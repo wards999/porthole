@@ -18,6 +18,8 @@ final class DockWatcher {
     private var observer: AXObserver?
     private var exit: DispatchSourceProcess?
     private var attaching: Task<Void, Never>?
+    private var settling: Task<Void, Never>?
+    private var told: DockIcon?
 
     func start() {
         guard observer == nil, attaching == nil else { return }
@@ -35,6 +37,9 @@ final class DockWatcher {
     func stop() {
         attaching?.cancel()
         attaching = nil
+        settling?.cancel()
+        settling = nil
+        told = nil
         if let observer { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes) }
         observer = nil
         list = nil
@@ -71,7 +76,34 @@ final class DockWatcher {
         return true
     }
 
-    private func hoverChanged() { onHover(hoveredIcon()) }
+    private func hoverChanged() {
+        tell(hoveredIcon())
+        // Now and then the Dock's answer is out of date and it never says so, so it is checked against the pointer
+        // until the two have agreed twice.
+        settling?.cancel()
+        settling = Task { [weak self] in
+            var agreed = 0
+            for _ in 0..<40 {
+                try? await Task.sleep(for: .seconds(0.25))
+                guard !Task.isCancelled, let self else { return }
+                let icon = self.hoveredIcon(), isOn = icon.map(self.pointerIsOn) ?? true
+                self.tell(isOn ? icon : nil)
+                agreed = isOn ? agreed + 1 : 0
+                if agreed == 2 { return }
+            }
+        }
+    }
+
+    private func tell(_ icon: DockIcon?) {
+        if let icon, let told, CFEqual(icon.element, told.element), icon.app == told.app { return }
+        if icon == nil, told == nil { return }
+        told = icon
+        onHover(icon)
+    }
+
+    private func pointerIsOn(_ icon: DockIcon) -> Bool {
+        icon.element.frame.map(flipped)?.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) == true
+    }
 
     private func hoveredIcon() -> DockIcon? {
         guard let list, let item = list.elements(kAXSelectedChildrenAttribute).first,

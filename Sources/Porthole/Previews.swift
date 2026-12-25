@@ -53,8 +53,8 @@ final class Previews {
     @discardableResult
     private func show(_ icon: DockIcon, afterAction: Bool = false) -> Bool {
         // Read now rather than on arrival, because a magnified icon grows.
-        guard let frame = icon.element.frame.map(flipped),
-              let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
+        guard let frame = icon.element.frame.map(flipped) else { return false }
+        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
               frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterAction && pointerIsNear()) else {
             // The Dock can mention an icon again just as the pointer moves from it to the panel.
             if !pointerIsNear() { hide() }
