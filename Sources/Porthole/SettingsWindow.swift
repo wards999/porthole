@@ -135,6 +135,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         rows.rowAlignment = .firstBaseline
         rows.rowSpacing = 10
         rows.setContentHuggingPriority(.required, for: .horizontal)
+        rows.setContentHuggingPriority(.required, for: .vertical)
         sizeLabel.widthAnchor.constraint(equalToConstant: 60).isActive = true
         size.widthAnchor.constraint(equalToConstant: 220).isActive = true
         delay.widthAnchor.constraint(equalToConstant: 220).isActive = true

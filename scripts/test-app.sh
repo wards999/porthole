@@ -122,9 +122,9 @@ expect "one window gets none when set so" none "$("$drive" panel)"
 porthole -dockClick 1
 documents 2; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
 expect "a Dock click minimizes the front window" 1 "$("$drive" minimized $edit)"
-"$drive" dock-click; sleep 2
+"$drive" hover TextEdit; "$drive" dock-click; sleep 2 # Pointing again, because the Dock's icons have moved along.
 expect "and another click the next" 2 "$("$drive" minimized $edit)"
-"$drive" dock-click; sleep 2
+"$drive" hover TextEdit; "$drive" dock-click; sleep 2
 expect "then a click brings one back" 1 "$("$drive" minimized $edit)"
 "$drive" away
 open -a Finder; sleep 2; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
