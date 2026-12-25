@@ -94,8 +94,11 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         add.menu = menu
         let buttons = NSStackView(views: [add, remove])
 
-        let section = section("Red Button", width: 330, [quit, caption("Never quit these apps:"), scroll, buttons,
-                                                          caption("Finder is never quit.")])
+        let note = NSTextField(wrappingLabelWithString: "Finder is never quit. Calculator, System Settings and a few other apps quit by themselves when closed, which Porthole can't prevent.")
+        note.textColor = .secondaryLabelColor
+        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        note.preferredMaxLayoutWidth = 298
+        let section = section("Red Button", width: 330, [quit, caption("Never quit these apps:"), scroll, buttons, note])
         scroll.widthAnchor.constraint(equalToConstant: 298).isActive = true
         return section
     }

@@ -15,6 +15,7 @@ It does nothing until you click the mouse or point at the Dock, and pictures are
 - Windows that are minimized or on another desktop still count as open.
 - Quitting is the ordinary kind, so apps still ask about unsaved work.
 - Finder is never quit.
+- Calculator, System Settings and a few other apps quit by themselves when their window closes. *Never Quit* can't prevent that.
 - Previews are still pictures, taken fresh each time. Windows on other desktops can be opened from a preview but not closed.
 
 ## Permissions
