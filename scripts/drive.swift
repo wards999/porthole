@@ -106,6 +106,9 @@ case "settings-click": // Click something in the settings window by name, or the
     let window = settings()
     let f = frame(wait(5, "\(args[2]) in settings") { item(args[2], in: window) })
     click(args.count > 3 ? CGPoint(x: f.maxX - 8, y: f.midY) : center(f))
+case "announce": // What macOS sends when Accessibility is switched in System Settings, which editing its database skips.
+    DistributedNotificationCenter.default().postNotificationName(.init("com.apple.accessibility.api"), object: nil, userInfo: nil, deliverImmediately: true)
+    usleep(500_000)
 case "allow-pictures": // macOS asks about the first picture in the middle of the screen, over whatever is there.
     for _ in 0..<30 {
         let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []

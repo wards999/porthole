@@ -49,7 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// The announcement can be missed or early, so until Accessibility is allowed this also looks for itself.
+    /// The announcement can come well before the change, so this keeps looking. Without any announcement macOS
+    /// goes on giving this process its old answer; the setup window covers that by reopening the app.
     private func waitForPermission() {
         guard waiting == nil else { return }
         waiting = Task { [weak self] in

@@ -2,13 +2,13 @@ import AppKit
 
 /// Explains each missing permission and brings up macOS's own question about it. Another short-lived copy.
 ///
-/// macOS tells an app about Screen Recording only when it opens, so once that is allowed the menu bar
-/// copy is reopened as this one quits.
+/// macOS tells an open app nothing about Screen Recording, and about Accessibility only by an announcement it
+/// could miss. So this asks through new processes, and reopens the menu bar copy as it quits if anything changed.
 @MainActor
 final class SetupDelegate: NSObject, NSApplicationDelegate {
     static let option = "--setup"
-    /// Runs without a window and answers with its exit code, because only a new process sees the change.
-    static let screenCheck = "--screen-check"
+    /// Runs without a window and answers with its exit code: 1 for Accessibility plus 2 for Screen Recording.
+    static let check = "--permission-check"
 
     @MainActor
     private final class Row {
@@ -54,8 +54,9 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     private var timer: Timer?
     private var check: Process?
-    private let screenAtFirst = Permissions.screen
+    private var accessibility = Permissions.accessibility
     private var screen = Permissions.screen
+    private var changed = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Settings.register()
@@ -79,7 +80,6 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
         window.title = "Porthole Setup"
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.level = .floating // Stays readable beside System Settings.
         window.contentView = content
         self.window = window
         refresh()
@@ -95,7 +95,7 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if screen, !screenAtFirst { try? reopenPorthole() }
+        if changed { try? reopenPorthole() }
     }
 
     /// A newer setup window replaces an older one, whichever copy opened it.
@@ -111,24 +111,36 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func look() {
-        refresh()
-        guard !screen, check == nil else { return }
+        guard !(accessibility && screen), check == nil else { return }
         let process = Process()
         process.executableURL = Bundle.main.executableURL
-        process.arguments = [Self.screenCheck]
+        process.arguments = [Self.check]
         process.terminationHandler = { process in
-            let allowed = process.terminationStatus == 0
+            let answer = process.terminationReason == .exit ? process.terminationStatus : 0
             Task { @MainActor [weak self] in
-                self?.check = nil
-                if allowed { self?.screen = true }
-                self?.refresh()
+                self?.noticed(accessibility: answer & 1 != 0, screen: answer & 2 != 0)
             }
         }
         do { try process.run(); check = process } catch {}
     }
 
+    private func noticed(accessibility: Bool, screen: Bool) {
+        check = nil
+        guard accessibility && !self.accessibility || screen && !self.screen else { return }
+        self.accessibility = self.accessibility || accessibility
+        self.screen = self.screen || screen
+        changed = true
+        refresh()
+        if self.accessibility, self.screen { window?.orderFrontRegardless() } // All set, so come back into view.
+    }
+
+    /// macOS's question and System Settings open in the middle, so get out of their way.
+    private func moveAside() {
+        guard let window, let screen = window.screen?.visibleFrame else { return }
+        window.setFrameOrigin(NSPoint(x: screen.maxX - window.frame.width - 12, y: screen.minY + 12))
+    }
+
     private func refresh() {
-        let accessibility = Permissions.accessibility
         accessibilityRow.show(allowed: accessibility)
         screenRow.show(allowed: screen)
         if accessibility, screen {
@@ -148,6 +160,7 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
     @objc private func allowAccessibility() {
         if accessibilityRow.asked { Permissions.openSettings("Privacy_Accessibility") } else { Permissions.askAccessibility() }
         accessibilityRow.asked = true
+        moveAside()
         refresh()
     }
 
@@ -156,11 +169,12 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
         if screenRow.asked || Settings.askedForScreen { Permissions.openSettings("Privacy_ScreenCapture") } else { Permissions.askScreen() }
         Settings.askedForScreen = true
         screenRow.asked = true
+        moveAside()
         refresh()
     }
 
     @objc private func finished() {
-        if Permissions.accessibility, !screen { Settings.skipPictures = true }
+        if accessibility, !screen { Settings.skipPictures = true }
         NSApp.terminate(nil)
     }
 }

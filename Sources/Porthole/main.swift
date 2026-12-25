@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 
 /// The short-lived copy that only checks for updates.
 @MainActor
@@ -6,7 +7,7 @@ final class UpdateDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) { UpdateChecker.check() }
 }
 
-if CommandLine.arguments.contains(SetupDelegate.screenCheck) { exit(CGPreflightScreenCaptureAccess() ? 0 : 1) }
+if CommandLine.arguments.contains(SetupDelegate.check) { exit((AXIsProcessTrusted() ? 1 : 0) + (CGPreflightScreenCaptureAccess() ? 2 : 0)) }
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared

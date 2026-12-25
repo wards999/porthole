@@ -147,6 +147,7 @@ expect "no previews before Accessibility is allowed" none "$("$drive" panel)"
 "$drive" away
 allow kTCCServiceAccessibility io.github.wards999.porthole 0; sudo killall tccd || true
 sleep 6; screencapture -x shots/setup-4-half.png || true
+"$drive" announce; sleep 4
 "$drive" hover TextEdit; "$drive" first-panel > /dev/null || true
 expect "previews start once it is, without reopening" 468x184 "$("$drive" panel)"
 "$drive" away
@@ -160,6 +161,16 @@ expect "with previews" 468x184 "$("$drive" panel)"
 documents 1; "$drive" red-button $edit; sleep 5
 expect "and the red button working" no "$(running)"
 open build/Porthole.app; sleep 3; screencapture -x shots/settings-permissions.png || true
+# Again, but Porthole never hears the announcement.
+sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole' AND service = 'kTCCServiceAccessibility';"
+sudo killall tccd || true; sleep 1
+porthole
+allow kTCCServiceAccessibility io.github.wards999.porthole 0; sudo killall tccd || true
+sleep 6; screencapture -x shots/setup-7-unannounced.png || true
+"$drive" settings-click Done; sleep 6
+documents 2
+"$drive" hover TextEdit; "$drive" first-panel > /dev/null || true
+expect "a missed announcement is put right by finishing setup" 468x184 "$("$drive" panel)"
 }
 
 seconds() { ps -o time= -p "$1" | awk -F: '{ print ($1 * 60) + $2 }'; }
