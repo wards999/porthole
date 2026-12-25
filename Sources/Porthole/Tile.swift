@@ -4,7 +4,9 @@ import AppKit
 @MainActor
 final class Tile: NSView {
     static let inset: CGFloat = 8
-    static let titleHeight: CGFloat = 28
+    static let titleHeight: CGFloat = 32
+
+    private static let titleStart: CGFloat = 32
 
     var onPick: () -> Void = {}
     var onAction: (Action) -> Void = { _ in }
@@ -33,22 +35,23 @@ final class Tile: NSView {
         canClose = actions.contains(.close)
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = 10
 
         let top = frame.height - Self.titleHeight
-        let small = NSImageView(frame: CGRect(x: Self.inset, y: top + 6, width: 16, height: 16))
+        let small = NSImageView(frame: CGRect(x: Self.inset, y: top + 7, width: 18, height: 18))
         small.image = icon
         addSubview(small)
 
-        label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         label.lineBreakMode = .byTruncatingTail
-        label.frame = CGRect(x: 30, y: top + 6, width: frame.width - 30 - Self.inset, height: 16)
+        label.frame = CGRect(x: Self.titleStart, y: top + 7, width: frame.width - Self.titleStart - Self.inset, height: 17)
         addSubview(label)
 
         // The app's icon stands in until there is a picture, and stays if there can't be one.
         picture.frame = CGRect(x: Self.inset, y: Self.inset, width: frame.width - 2 * Self.inset, height: top - Self.inset)
         picture.imageScaling = .scaleProportionallyDown
         picture.image = icon
+        picture.wantsLayer = true
         addSubview(picture)
 
         for (index, action) in actions.reversed().enumerated() { // From the right, where closing always is.
@@ -56,7 +59,8 @@ final class Tile: NSView {
             let button = NSButton(image: image, target: self, action: #selector(pressed))
             button.tag = action.rawValue
             button.isBordered = false
-            button.frame = CGRect(x: frame.width - 26 - CGFloat(index) * 22, y: top + 4, width: 20, height: 20)
+            button.frame = CGRect(x: frame.width - 26 - CGFloat(index) * 22, y: top + 6, width: 20, height: 20)
+            button.contentTintColor = .secondaryLabelColor
             button.isHidden = true
             addSubview(button)
             buttons.append(button)
@@ -73,6 +77,12 @@ final class Tile: NSView {
     func show(_ image: NSImage) {
         picture.imageScaling = .scaleProportionallyUpOrDown
         picture.image = image
+        // Follows the window's own outline, so a white window still stands out from a pale panel.
+        let edge = NSShadow()
+        edge.shadowColor = .black.withAlphaComponent(0.35)
+        edge.shadowBlurRadius = 3
+        edge.shadowOffset = NSSize(width: 0, height: -1)
+        picture.shadow = edge
     }
 
     @objc private func pressed(_ sender: NSButton) { Action(rawValue: sender.tag).map(onAction) }
@@ -81,7 +91,7 @@ final class Tile: NSView {
         layer?.backgroundColor = on ? NSColor.labelColor.withAlphaComponent(0.12).cgColor : nil
         buttons.forEach { $0.isHidden = !on }
         // The title makes room for the buttons.
-        label.frame.size.width = (on ? buttons.last?.frame.minX ?? bounds.width - Self.inset : bounds.width - Self.inset) - 30
+        label.frame.size.width = (on ? buttons.last?.frame.minX ?? bounds.width - Self.inset : bounds.width - Self.inset) - Self.titleStart
         onPoint(on)
     }
 

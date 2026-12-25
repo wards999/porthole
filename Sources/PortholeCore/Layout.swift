@@ -54,12 +54,13 @@ public struct TileGrid: Equatable, Sendable {
     }
 }
 
-/// Puts the panel beside its Dock icon and keeps it on the screen. Bottom-left coordinates.
+/// Puts the panel beside its Dock icon, clear of the name label that a Dock at the bottom shows above it,
+/// and keeps it on the screen. Bottom-left coordinates.
 public func panelFrame(size: CGSize, icon: CGRect, screen: CGRect, edge: DockEdge) -> CGRect {
     let gap: CGFloat = 8
     var origin: CGPoint
     switch edge {
-    case .bottom: origin = CGPoint(x: icon.midX - size.width / 2, y: icon.maxY + gap)
+    case .bottom: origin = CGPoint(x: icon.midX - size.width / 2, y: icon.maxY + 44)
     case .left: origin = CGPoint(x: icon.maxX + gap, y: icon.midY - size.height / 2)
     case .right: origin = CGPoint(x: icon.minX - gap - size.width, y: icon.midY - size.height / 2)
     }

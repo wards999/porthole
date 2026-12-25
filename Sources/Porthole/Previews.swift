@@ -10,6 +10,7 @@ final class Previews {
 
     private var panel: NSPanel?
     private var iconFrame = CGRect.zero
+    private var between = CGRect.zero
     private var opening: Task<Void, Never>?
     private var pictures: Task<Void, Never>?
     private var leaving: Task<Void, Never>?
@@ -65,14 +66,12 @@ final class Previews {
             return true
         }
 
-        let area = CGSize(width: screen.frame.width - 16, height: screen.frame.height - frame.height - 40)
+        let area = CGSize(width: screen.frame.width - 16, height: screen.frame.height - frame.height - 80)
         let grid = TileGrid(count: windows.count, within: area, vertical: icon.edge != .bottom, scale: Settings.previewSize)
-        let content = NSVisualEffectView(frame: CGRect(origin: .zero, size: grid.size))
-        content.material = .popover
-        content.state = .active
-        content.wantsLayer = true
-        content.layer?.cornerRadius = 14
-        content.layer?.masksToBounds = true
+        let content = NSView(frame: CGRect(origin: .zero, size: grid.size))
+        let glass = NSGlassEffectView(frame: content.frame) // The same material as the Dock.
+        glass.cornerRadius = 20
+        glass.contentView = content
 
         var tiles: [CGWindowID: Tile] = [:]
         for (index, window) in windows.prefix(grid.shown).enumerated() {
@@ -94,8 +93,11 @@ final class Previews {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         iconFrame = frame
-        panel.contentView = content
-        panel.setFrame(panelFrame(size: grid.size, icon: frame, screen: screen.frame, edge: icon.edge), display: true)
+        panel.contentView = glass
+        let place = panelFrame(size: grid.size, icon: frame, screen: screen.frame, edge: icon.edge)
+        panel.setFrame(place, display: true)
+        // Over the Dock's name label, which the pointer crosses on its way up.
+        between = icon.edge == .bottom ? CGRect(x: place.minX, y: frame.maxY, width: place.width, height: max(0, place.minY - frame.maxY)) : frame
         panel.orderFrontRegardless()
         panel.invalidateShadow()
 
@@ -111,7 +113,7 @@ final class Previews {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.level = .popUpMenu // Above the Dock and the name label it shows.
+        panel.level = .popUpMenu // Above the Dock.
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true
@@ -149,7 +151,7 @@ final class Previews {
 
     private func pointerIsNear() -> Bool {
         guard let panel else { return false }
-        return [panel.frame, iconFrame].contains { $0.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) }
+        return [panel.frame, iconFrame, between].contains { $0.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) }
     }
 
     /// Only what the window can do: a small dialog can't fill the screen, nor a full-screen window be minimized.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Works the built app the way a person would, or measures what it uses.
-# Usage: test-app.sh red-button | previews | settings | permissions | extras | uses-idle | uses-after. The parts don't depend on each
+# Usage: test-app.sh red-button | previews | settings | permissions | extras | style | uses-idle | uses-after. The parts don't depend on each
 # other, so build machines run them side by side.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
@@ -136,6 +136,26 @@ expect "the only-window choice leaves two windows alone" 0 "$("$drive" minimized
 "$drive" away; documents 1; "$drive" hover TextEdit; "$drive" dock-click; sleep 2
 expect "and minimizes one, without previews" 1 "$("$drive" minimized $edit)"
 expect "with no panel" none "$("$drive" panel)"
+}
+
+# How it looks, on a coloured background and in dark mode, with a long title.
+look() {
+"$drive" hover TextEdit; "$drive" first-panel > /dev/null || true; "$drive" away; "$drive" allow-pictures
+"$drive" hover TextEdit; sleep 1; screencapture -x "shots/look-$1.png" || true
+"$drive" point 0; "$drive" away
+"$drive" hover TextEdit; "$drive" panel-hover; screencapture -x "shots/look-$1-buttons.png" || true; "$drive" away
+}
+style() {
+osascript -e 'tell application "System Events" to set picture of every desktop to "/System/Library/Desktop Pictures/Solid Colors/Teal.png"' || true
+documents 2; cp build/doc1.txt "build/A much longer document name than would ever fit.txt"
+open -F -a TextEdit "build/A much longer document name than would ever fit.txt"; "$drive" shown $edit 3
+porthole; look light
+expect "the pointer can cross the Dock's label to the panel" 696x184 "$("$drive" hover TextEdit; "$drive" cross; "$drive" panel)"
+"$drive" away
+defaults write -g AppleInterfaceStyle Dark; killall Dock; sleep 4
+documents 2; porthole -previewSize 0.6; look dark-small
+porthole; look dark
+defaults delete -g AppleInterfaceStyle || true
 }
 
 settings() {

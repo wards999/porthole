@@ -149,6 +149,13 @@ case "first-panel": // Waits for the panel and prints how long it took after poi
 case "point": // Rest on one of the panel's tiles, counting from 0.
     guard let p = panel() else { fail("no panel") }
     move(CGPoint(x: p.minX + 120 + 228 * Double(args[2])!, y: p.midY)); usleep(2_000_000)
+case "panel-hover":
+    guard let p = panel() else { fail("no panel") }
+    move(CGPoint(x: p.minX + 60, y: p.midY)); usleep(200_000)
+case "cross": // From the icon slowly up through the gap below the panel, then into it.
+    guard let p = panel() else { fail("no panel") }
+    move(CGPoint(x: CGEvent(source: nil)!.location.x, y: p.maxY + 22)); usleep(700_000)
+    move(CGPoint(x: p.midX, y: p.maxY - 20)); usleep(700_000)
 case "peek": // Prints where the whole-window picture is, or "none".
     let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
     print(all.filter { $0["kCGWindowOwnerName"] as? String == "Porthole" && $0["kCGWindowLayer"] as? Int == 19 }

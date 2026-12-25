@@ -240,7 +240,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
                                         width: grid.size.width, height: grid.size.height))
         panel.boxType = .custom
         panel.titlePosition = .noTitle
-        panel.cornerRadius = 14
+        panel.cornerRadius = 20
         panel.borderColor = .separatorColor
         panel.fillColor = .windowBackgroundColor
         panel.contentViewMargins = .zero

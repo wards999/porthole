@@ -39,7 +39,7 @@ func everyTileIsInsideThePanelAndThePanelFits(count: Int, setup: (vertical: Bool
 @Test func panelStaysOnScreenBesideTheIcon() {
     let size = CGSize(width: 700, height: 180)
     let corner = panelFrame(size: size, icon: CGRect(x: 5, y: 5, width: 60, height: 60), screen: screen, edge: .bottom)
-    #expect(corner.minX == 8 && corner.minY == 73)
+    #expect(corner.minX == 8 && corner.minY == 109)
     let right = panelFrame(size: size, icon: CGRect(x: 1405, y: 900, width: 60, height: 60), screen: screen, edge: .right)
     #expect(right.maxX == 1397 && right.maxY == 948)
 }

@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [red-button, previews, settings, permissions, extras, uses-idle, uses-after]
+        part: [red-button, previews, settings, permissions, extras, style, uses-idle, uses-after]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
