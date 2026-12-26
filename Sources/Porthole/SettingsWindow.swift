@@ -47,9 +47,12 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
 
         refresh()
         Settings.observe(self, #selector(refresh))
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(showAgain), name: Companion.show,
+                                                            object: Self.option, suspensionBehavior: .deliverImmediately)
+        comeForward(window)
     }
+
+    @objc private func showAgain() { window.map(comeForward) }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     /// Open at Login can also be changed in System Settings.

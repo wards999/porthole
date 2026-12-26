@@ -30,6 +30,8 @@ expect() { # what, wanted, got
   if [ "$2" = "$3" ]; then echo "PASS: $1"; else echo "FAIL: $1: wanted $2, got $3"; screencapture -x "shots/fail-$failures.png" || true; failures=$((failures + 1)); fi
 }
 running() { pgrep -x TextEdit > /dev/null && echo yes || echo no; }
+# On a new machine an app can take seconds to answer its first question, so quitting may take a while too.
+quits() { for _ in $(seq 40); do pgrep -x "$1" > /dev/null || { echo no; return; }; sleep 0.25; done; echo yes; }
 documents() { # how many
   pkill -x TextEdit || true; sleep 1
   for n in $(seq "$1"); do echo "Document $n" > "build/doc$n.txt"; open -F -a TextEdit "build/doc$n.txt"; "$drive" shown $edit "$n"; done
@@ -45,19 +47,19 @@ defaults write $edit NSQuitAlwaysKeepsWindows -bool false
 
 red_button() {
 porthole
-documents 1; "$drive" red-button $edit; sleep 5
-expect "red button on the only window quits" no "$(running)"
+documents 1; "$drive" red-button $edit
+expect "red button on the only window quits" no "$(quits TextEdit)"
 documents 2; "$drive" red-button $edit; sleep 5
 expect "red button with another window open doesn't quit" yes "$(running)"
 expect "one window is left" 1 "$("$drive" count $edit)"
-"$drive" red-button $edit; sleep 5
-expect "red button on the last window then quits" no "$(running)"
+"$drive" red-button $edit
+expect "red button on the last window then quits" no "$(quits TextEdit)"
 documents 2; "$drive" minimize $edit; sleep 2; open build/doc1.txt -a TextEdit; sleep 2
 "$drive" red-button $edit; sleep 5
 expect "a minimized window counts as open" yes "$(running)"
 for try in 1 2 3 4 5 6; do
-porthole; documents 1; "$drive" red-button-quickly $edit; sleep 5
-expect "a very quick first click quits too ($try)" no "$(running)"
+porthole; documents 1; "$drive" red-button-quickly $edit
+expect "a very quick first click quits too ($try)" no "$(quits TextEdit)"
 done
 documents 1; "$drive" yellow-button $edit; sleep 7
 expect "the yellow button minimizes" 1 "$("$drive" minimized $edit)"
@@ -72,6 +74,25 @@ defaults delete io.github.wards999.porthole excluded || true
 porthole -excluded "($edit)"
 documents 1; "$drive" red-button $edit; sleep 5
 expect "an app on the Never Quit list stays open" yes "$(running)"
+mkdir -p build/Minimizer.app/Contents/MacOS; swiftc -O scripts/minimizer.swift -o build/Minimizer.app/Contents/MacOS/Minimizer
+plutil -create xml1 build/Minimizer.app/Contents/Info.plist
+for pair in CFBundleIdentifier=test.minimizer CFBundleName=Minimizer CFBundleExecutable=Minimizer CFBundlePackageType=APPL; do
+  plutil -insert "${pair%%=*}" -string "${pair#*=}" build/Minimizer.app/Contents/Info.plist
+done
+minimizer() { pkill -x TextEdit || true; pkill -x Minimizer || true; sleep 1; open -n build/Minimizer.app --args "$1"; "$drive" shown test.minimizer "$1"; sleep 2; }
+still() { pgrep -x Minimizer > /dev/null && echo yes || echo no; }
+porthole
+minimizer 1; "$drive" yellow-button test.minimizer; sleep 7
+expect "the yellow button leaves such an app open" yes "$(still)"
+minimizer 2; "$drive" red-button test.minimizer; sleep 7
+expect "a red button that only minimizes leaves an app with another window open" yes "$(still)"
+expect "and did minimize" 1 "$("$drive" minimized test.minimizer)"
+minimizer 1; "$drive" red-button test.minimizer
+expect "a red button that only minimizes quits on the only window" no "$(quits Minimizer)"
+porthole -excluded "(test.minimizer)"
+minimizer 1; "$drive" red-button test.minimizer; sleep 7
+expect "but not an app on the Never Quit list" yes "$(still)"
+pkill -x Minimizer || true
 porthole -quitOnClose NO
 documents 1; "$drive" red-button $edit; sleep 5
 expect "nothing quits with the feature off" yes "$(running)"
@@ -173,7 +194,12 @@ local settings=io.github.wards999.porthole
 defaults delete $settings || true
 porthole
 documents 2
-"$drive" menu Settings…
+"$drive" menu Settings…; sleep 3; screencapture -x shots/settings-front.png || true
+expect "settings opens in front of the app in use" Porthole/Porthole "$("$drive" front)"
+open -a TextEdit; sleep 2
+expect "another app can cover it" TextEdit/TextEdit "$("$drive" front)"
+"$drive" menu Settings…; sleep 3
+expect "and choosing Settings again brings it back" Porthole/Porthole "$("$drive" front)"
 "$drive" settings-click "Preview size" end; sleep 1; screencapture -x shots/settings-large.png || true
 expect "dragging the size to its end is saved" 2 "$(defaults read $settings previewSize)"
 "$drive" away; "$drive" hover TextEdit; "$drive" first-panel > /dev/null; screencapture -x shots/preview-large.png || true
@@ -190,8 +216,8 @@ documents 1; "$drive" red-button $edit; sleep 5
 expect "and stays open" yes "$(running)"
 "$drive" settings-click TextEdit; sleep 1; "$drive" settings-click Remove; sleep 1
 expect "removing it takes it off the list" 0 "$(defaults read $settings excluded | grep -c $edit || true)"
-documents 1; "$drive" red-button $edit; sleep 5
-expect "and it quits again" no "$(running)"
+documents 1; "$drive" red-button $edit
+expect "and it quits again" no "$(quits TextEdit)"
 "$drive" settings-click "Clicking the Dock icon"; sleep 1; "$drive" settings-click "Minimize its window"; sleep 1; screencapture -x shots/settings-dock-click.png || true
 expect "the Dock click choice is saved" 1 "$(defaults read $settings dockClick)"
 "$drive" settings-click "Quit an app when its last window is closed"; sleep 1
@@ -236,8 +262,8 @@ expect "finishing leaves only the menu bar copy" 1 "$(copies)"
 "$drive" hover TextEdit; "$drive" first-panel > /dev/null || true; sleep 1; screencapture -x shots/setup-6-pictures.png || true
 expect "with previews" 468x184 "$("$drive" panel)"
 "$drive" away; "$drive" allow-pictures
-documents 1; "$drive" red-button $edit; sleep 5
-expect "and the red button working" no "$(running)"
+documents 1; "$drive" red-button $edit
+expect "and the red button working" no "$(quits TextEdit)"
 open build/Porthole.app; sleep 3; screencapture -x shots/settings-permissions.png || true
 # Again, but Porthole never hears the announcement.
 sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" "DELETE FROM access WHERE client = 'io.github.wards999.porthole' AND service = 'kTCCServiceAccessibility';"

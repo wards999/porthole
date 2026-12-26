@@ -7,6 +7,9 @@ final class Companion {
     static let settings = Companion(SettingsDelegate.option)
     static let setup = Companion(SetupDelegate.option)
 
+    /// Sent when a window that is already open is asked for again.
+    static let show = Notification.Name("io.github.wards999.porthole.show")
+
     private let option: String
     private var running: NSRunningApplication?
 
@@ -14,7 +17,7 @@ final class Companion {
 
     func open() {
         if let running, !running.isTerminated {
-            running.activate()
+            DistributedNotificationCenter.default().postNotificationName(Self.show, object: option, userInfo: nil, deliverImmediately: true)
             return
         }
         let options = NSWorkspace.OpenConfiguration()
@@ -27,6 +30,25 @@ final class Companion {
     }
 
     func close() { running?.terminate() }
+}
+
+/// Puts a window in front of every other app's. macOS turns down an app that asks to come forward by itself while
+/// another is in use, even when it was opened from the menu bar a moment ago.
+@MainActor
+func comeForward(_ window: NSWindow) {
+    NSApp.unhide(nil)
+    if window.isMiniaturized { window.deminiaturize(nil) }
+    window.makeKeyAndOrderFront(nil)
+    Task {
+        // Asked too soon after opening, macOS ignores even this, so ask until it has happened.
+        for _ in 0..<20 {
+            window.orderFrontRegardless()
+            if let id = CGWindowID(exactly: window.windowNumber) { _ = Private.bringForward(id, pid: ProcessInfo.processInfo.processIdentifier) }
+            NSApp.activate()
+            try? await Task.sleep(for: .seconds(0.1))
+            if NSApp.isActive || !window.isVisible { return }
+        }
+    }
 }
 
 /// The menus a window needs for its usual shortcuts.

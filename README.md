@@ -13,7 +13,7 @@ It does nothing until you click the mouse or point at the Dock, and pictures are
 ## Good to know
 
 - Only the red button counts. Command-W, or an app closing its own windows, never quits anything.
-- Windows that are minimized or on another desktop still count as open.
+- Windows that are minimized or on another desktop still count as open. The exception is a window whose own red button only minimizes it, as Ferry's does: that counts as closed.
 - Quitting is the ordinary kind, so apps still ask about unsaved work.
 - Finder is never quit.
 - Calculator, System Settings and a few other apps quit by themselves when their window closes. *Never Quit* can't prevent that.

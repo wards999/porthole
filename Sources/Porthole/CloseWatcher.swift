@@ -10,6 +10,7 @@ import PortholeCore
 final class CloseWatcher {
     private struct Closing {
         let app: NSRunningApplication
+        let window: CGWindowID?
         let started = Date()
     }
 
@@ -46,7 +47,7 @@ final class CloseWatcher {
         if judge(point, id, ordinary, app) { return }
         judging?.cancel()
         judging = Task { [weak self] in // An app can be slow to answer the first time it is asked.
-            for delay in [0.15, 0.35, 0.5, 1] {
+            for delay in [0.15, 0.35, 0.5, 1, 2] {
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled, let self, !self.judge(point, id, ordinary, app) else { return }
             }
@@ -93,7 +94,7 @@ final class CloseWatcher {
     func watch(_ window: AXUIElement?, of app: NSRunningApplication) {
         guard monitor != nil, mayQuit(app) else { return }
         forget()
-        closing = Closing(app: app)
+        closing = Closing(app: app, window: window.flatMap(Private.windowID))
 
         // Tells us when the window goes, even if a "Save changes?" question comes first.
         var made: AXObserver?
@@ -142,6 +143,8 @@ final class CloseWatcher {
         guard let closing, Date().timeIntervalSince(closing.started) < 120, mayQuit(closing.app) else { return false }
         let windows = openWindows(of: closing.app.processIdentifier)
         trace.debug("left open: \(windows?.count ?? -1)")
-        return windows?.isEmpty == true && !hasWindowOnScreen(closing.app.processIdentifier)
+        // Some apps' red button only minimizes, which still means the person is done with that window.
+        return windows?.allSatisfy { $0.isMinimized && $0.id != nil && $0.id == closing.window } == true
+            && !hasWindowOnScreen(closing.app.processIdentifier)
     }
 }

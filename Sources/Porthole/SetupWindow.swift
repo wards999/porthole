@@ -84,13 +84,16 @@ final class SetupDelegate: NSObject, NSApplicationDelegate {
         self.window = window
         refresh()
         window.center()
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(showAgain), name: Companion.show,
+                                                            object: Self.option, suspensionBehavior: .deliverImmediately)
+        comeForward(window)
 
         timer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.look() }
         }
     }
+
+    @objc private func showAgain() { window.map(comeForward) }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 

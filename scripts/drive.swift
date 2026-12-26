@@ -110,6 +110,10 @@ case "close-quietly": // Close it without the pointer, like Command-W.
     guard let w = windows(args[2]).first, let b = get(w, "AXCloseButton") else { fail("no window") }
     AXUIElementPerformAction(b as! AXUIElement, "AXPress" as CFString)
 case "shown": _ = wait(30, "\(args[3]) windows, now \(shown(args[2]))") { shown(args[2]) == Int(args[3])! ? true : nil }
+case "front": // The app in use, and the one whose window is on top.
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    let top = all.first { $0["kCGWindowLayer"] as? Int == 0 }?["kCGWindowOwnerName"] as? String
+    print("\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")/\(top ?? "none")")
 case "count": print(windows(args[2]).count)
 case "minimize":
     for w in windows(args[2]) { AXUIElementSetAttributeValue(w, "AXMinimized" as CFString, kCFBooleanTrue) }

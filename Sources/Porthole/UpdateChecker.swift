@@ -267,8 +267,7 @@ enum UpdateChecker {
         window.contentView = stack
         window.setContentSize(stack.fittingSize)
         if first { window.center() }
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        if first { comeForward(window) }
     }
 
     @MainActor
