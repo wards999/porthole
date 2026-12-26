@@ -114,6 +114,13 @@ case "front": // The app in use, and the one whose window is on top.
     let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     let top = all.first { $0["kCGWindowLayer"] as? Int == 0 }?["kCGWindowOwnerName"] as? String
     print("\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")/\(top ?? "none")")
+case "command-w": // To whichever window has the keyboard.
+    for down in [true, false] {
+        let key = CGEvent(keyboardEventSource: nil, virtualKey: 13, keyDown: down)!
+        key.flags = .maskCommand
+        key.post(tap: .cghidEventTap)
+        usleep(80_000)
+    }
 case "count": print(windows(args[2]).count)
 case "minimize":
     for w in windows(args[2]) { AXUIElementSetAttributeValue(w, "AXMinimized" as CFString, kCFBooleanTrue) }

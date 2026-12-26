@@ -46,7 +46,7 @@ func comeForward(_ window: NSWindow) {
             if let id = CGWindowID(exactly: window.windowNumber) { _ = Private.bringForward(id, pid: ProcessInfo.processInfo.processIdentifier) }
             NSApp.activate()
             try? await Task.sleep(for: .seconds(0.1))
-            if NSApp.isActive || !window.isVisible { return }
+            if NSApp.isActive && window.isKeyWindow || !window.isVisible { return }
         }
     }
 }

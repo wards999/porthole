@@ -17,6 +17,7 @@ enum Private {
     private typealias SpacesForWindows = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
     private typealias DisplaySpaces = @convention(c) (Int32) -> Unmanaged<CFArray>?
     private typealias GetProcess = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+    private typealias PostEvent = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, UnsafeMutablePointer<UInt8>) -> CGError
     private typealias SetFront = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32) -> CGError
 
     private static let getWindow = find("_AXUIElementGetWindow", in: anywhere, as: GetWindow.self)
@@ -24,6 +25,7 @@ enum Private {
     private static let spacesForWindows = find("SLSCopySpacesForWindows", in: skyLight, as: SpacesForWindows.self)
     private static let displaySpaces = find("SLSCopyManagedDisplaySpaces", in: skyLight, as: DisplaySpaces.self)
     private static let getProcess = find("GetProcessForPID", in: anywhere, as: GetProcess.self)
+    private static let postEvent = find("SLPSPostEventRecordTo", in: skyLight, as: PostEvent.self)
     private static let setFront = find("_SLPSSetFrontProcessWithOptions", in: skyLight, as: SetFront.self)
 
     static func windowID(_ window: AXUIElement) -> CGWindowID? {
@@ -48,6 +50,17 @@ enum Private {
     static func bringForward(_ id: CGWindowID, pid: pid_t) -> Bool {
         var process = ProcessSerialNumber()
         guard let getProcess, let setFront, getProcess(pid, &process) == noErr else { return false }
-        return setFront(&process, id, 0x200) == .success // 0x200: as if the user had clicked it.
+        guard setFront(&process, id, 0x200) == .success else { return false } // 0x200: as if the user had clicked it.
+        // That puts it on top, but it stays greyed out and without the keyboard until it is also told of the click.
+        for kind in [UInt8(1), 2] { // Down, then up.
+            var event = [UInt8](repeating: 0, count: 0xf8)
+            event[0x04] = 0xf8
+            event[0x08] = kind
+            event[0x3a] = 0x10
+            event.replaceSubrange(0x20..<0x30, with: repeatElement(0xff, count: 0x10))
+            withUnsafeBytes(of: id) { event.replaceSubrange(0x3c..<0x40, with: $0) }
+            _ = postEvent?(&process, &event)
+        }
+        return true
     }
 }

@@ -32,6 +32,7 @@ expect() { # what, wanted, got
 running() { pgrep -x TextEdit > /dev/null && echo yes || echo no; }
 # On a new machine an app can take seconds to answer its first question, so quitting may take a while too.
 quits() { for _ in $(seq 40); do pgrep -x "$1" > /dev/null || { echo no; return; }; sleep 0.25; done; echo yes; }
+in_front() { for _ in $(seq 40); do [ "$("$drive" front)" = "$1/$1" ] && break; sleep 0.25; done; "$drive" front; } # A second copy can be slow to open.
 documents() { # how many
   pkill -x TextEdit || true; sleep 1
   for n in $(seq "$1"); do echo "Document $n" > "build/doc$n.txt"; open -F -a TextEdit "build/doc$n.txt"; "$drive" shown $edit "$n"; done
@@ -116,6 +117,8 @@ expect "and leaves the other tile" 240x184 "$("$drive" panel)"
 "$drive" pick; sleep 2
 expect "picking a minimized window brings it back" 0 "$("$drive" minimized $edit)"
 expect "and puts the panel away" none "$("$drive" panel)"
+documents 2; open -a Finder; sleep 2; "$drive" hover TextEdit; "$drive" pick; sleep 2; "$drive" command-w; sleep 2
+expect "a picked window has the keyboard, so Command-W closes it" 1 "$("$drive" count $edit)"
 porthole -previews NO
 "$drive" hover TextEdit
 expect "no panel with the feature off" none "$("$drive" panel)"
@@ -194,12 +197,14 @@ local settings=io.github.wards999.porthole
 defaults delete $settings || true
 porthole
 documents 2
-"$drive" menu Settings…; sleep 3; screencapture -x shots/settings-front.png || true
-expect "settings opens in front of the app in use" Porthole/Porthole "$("$drive" front)"
-open -a TextEdit; sleep 2
-expect "another app can cover it" TextEdit/TextEdit "$("$drive" front)"
-"$drive" menu Settings…; sleep 3
-expect "and choosing Settings again brings it back" Porthole/Porthole "$("$drive" front)"
+"$drive" menu Settings…
+expect "settings opens in front of the app in use" Porthole/Porthole "$(in_front Porthole)"
+sleep 1; screencapture -x shots/settings-front.png || true; "$drive" command-w; sleep 2
+expect "with the keyboard, so Command-W closes it" 1 "$(pgrep -x Porthole | wc -l | tr -d ' ')"
+"$drive" menu Settings…; in_front Porthole > /dev/null; sleep 2; open -a TextEdit
+expect "another app can cover it" TextEdit/TextEdit "$(in_front TextEdit)"
+"$drive" menu Settings…
+expect "and choosing Settings again brings it back" Porthole/Porthole "$(in_front Porthole)"
 "$drive" settings-click "Preview size" end; sleep 1; screencapture -x shots/settings-large.png || true
 expect "dragging the size to its end is saved" 2 "$(defaults read $settings previewSize)"
 "$drive" away; "$drive" hover TextEdit; "$drive" first-panel > /dev/null; screencapture -x shots/preview-large.png || true
