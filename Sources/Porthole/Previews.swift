@@ -33,7 +33,7 @@ final class Previews {
                 guard !Task.isCancelled, let self, !self.show(icon) else { return }
                 try? await Task.sleep(for: .seconds(pause))
             }
-            hoverLog.debug("gave up")
+            trace.debug("gave up")
         }
     }
 
@@ -55,13 +55,13 @@ final class Previews {
     private func show(_ icon: DockIcon, afterAction: Bool = false) -> Bool {
         // Read now rather than on arrival, because a magnified icon grows.
         guard let frame = icon.element.frame.map(flipped) else {
-            hoverLog.debug("no answer about the icon")
+            trace.debug("no answer about the icon")
             return false
         }
         guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
               frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterAction && pointerIsNear()) else {
             guard panel != nil else { // An icon that has just joined the Dock is still moving into place.
-                hoverLog.debug("the pointer isn't on the icon")
+                trace.debug("the pointer isn't on the icon")
                 return false
             }
             // The Dock can mention an icon again just as the pointer moves from it to the panel.
@@ -69,10 +69,10 @@ final class Previews {
             return true
         }
         guard let windows = openWindows(of: icon.app.processIdentifier)?.filter(\.isMain) else {
-            hoverLog.debug("no answer about windows")
+            trace.debug("no answer about windows")
             return icon.app.isTerminated
         }
-        hoverLog.debug("\(windows.count) windows")
+        trace.debug("\(windows.count) windows")
         if windows.isEmpty, panel == nil { return false }
         guard !windows.isEmpty, windows.count > 1 || afterAction || !Settings.severalOnly else {
             hide()

@@ -4,7 +4,7 @@ import OSLog
 import PortholeCore
 
 /// What was decided and why, for the tests to read. macOS drops these unless something is listening.
-let hoverLog = Logger(subsystem: "io.github.wards999.porthole", category: "hover")
+let trace = Logger(subsystem: "io.github.wards999.porthole", category: "trace")
 
 /// A running app's icon in the Dock.
 struct DockIcon {
@@ -81,7 +81,7 @@ final class DockWatcher {
     }
 
     private func hoverChanged() {
-        hoverLog.debug("the Dock announced a change")
+        trace.debug("the Dock announced a change")
         tell(selectedIcon())
         // Now and then the Dock's answer is out of date, or empty, and it never says so. So the icon is also looked for
         // under the pointer, until the answer has been the same twice.
@@ -107,7 +107,7 @@ final class DockWatcher {
         if let icon, let told, CFEqual(icon.element, told.element), icon.app == told.app { return }
         if icon == nil, told == nil { return }
         told = icon
-        hoverLog.debug("on \(icon?.app.bundleIdentifier ?? "nothing", privacy: .public)")
+        trace.debug("on \(icon?.app.bundleIdentifier ?? "nothing", privacy: .public)")
         onHover(icon)
     }
 

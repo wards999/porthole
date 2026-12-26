@@ -17,6 +17,7 @@ final class CloseWatcher {
     private var closing: Closing?
     private var observer: AXObserver?
     private var checks: Task<Void, Never>?
+    private var judging: Task<Void, Never>?
 
     func start() {
         guard monitor == nil else { return }
@@ -26,6 +27,7 @@ final class CloseWatcher {
     func stop() {
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
+        judging?.cancel()
         forget()
     }
 
@@ -40,15 +42,41 @@ final class CloseWatcher {
               let pid = info[kCGWindowOwnerPID as String] as? pid_t,
               let app = NSRunningApplication(processIdentifier: pid), mayQuit(app) else { return }
 
-        let windows = AXUIElementCreateApplication(pid).elements(kAXWindowsAttribute)
-        let hit = windows.filter {
-            $0.element(kAXCloseButtonAttribute)?.frame?.contains(point) == true
+        let ordinary = info[kCGWindowLayer as String] as? Int == 0
+        if judge(point, id, ordinary, app) { return }
+        judging?.cancel()
+        judging = Task { [weak self] in // An app can be slow to answer the first time it is asked.
+            for delay in [0.15, 0.35, 0.5, 1] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self, !self.judge(point, id, ordinary, app) else { return }
+            }
+            trace.debug("never learned what was clicked")
         }
+    }
+
+    /// Whether the click was on a window's red button. False if the app hasn't said enough to tell.
+    private func judge(_ point: CGPoint, _ id: CGWindowID, _ ordinary: Bool, _ app: NSRunningApplication) -> Bool {
+        guard let windows = listedWindows(of: app.processIdentifier) else {
+            trace.debug("click: no answer about windows")
+            return false
+        }
+        let hit = windows.filter { $0.element(kAXCloseButtonAttribute)?.frame?.contains(point) == true }
         if let window = hit.first(where: { Private.windowID($0) == id }) ?? hit.first {
+            trace.debug("click: red button")
             watch(window, of: app)
-        } else if info[kCGWindowLayer as String] as? Int == 0, !windows.contains(where: { Private.windowID($0) == id }), !isOnScreen(id) {
-            watch(nil, of: app) // A quick click can close the window before the app has said where its red button was.
+            return true
         }
+        if let window = windows.first(where: { Private.windowID($0) == id }) {
+            return window.element(kAXCloseButtonAttribute)?.frame != nil // It has a red button, and that wasn't it.
+        }
+        // A quick click can close the window before the app has said where its red button was.
+        guard ordinary, !isOnScreen(id) else {
+            trace.debug("click: window not listed yet")
+            return false
+        }
+        trace.debug("click: window already gone")
+        watch(nil, of: app)
+        return true
     }
 
     private func isOnScreen(_ id: CGWindowID) -> Bool {
@@ -71,7 +99,7 @@ final class CloseWatcher {
         var made: AXObserver?
         let callback: AXObserverCallback = { _, _, _, me in
             guard let me else { return }
-            MainActor.assumeIsolated { Unmanaged<CloseWatcher>.fromOpaque(me).takeUnretainedValue().check(after: [0.2]) }
+            MainActor.assumeIsolated { Unmanaged<CloseWatcher>.fromOpaque(me).takeUnretainedValue().check(after: [0.2, 0.6, 1, 2]) }
         }
         if let window, AXObserverCreate(app.processIdentifier, callback, &made) == .success, let made {
             AXObserverAddNotification(made, window, kAXUIElementDestroyedNotification as CFString,
@@ -80,7 +108,7 @@ final class CloseWatcher {
             observer = made
         }
         // Some apps only hide the window and never say so.
-        check(after: [0.6, 1, 2])
+        check(after: [0.6, 1, 2, 3])
     }
 
     private func forget() {
@@ -101,6 +129,7 @@ final class CloseWatcher {
                 // Look twice: some apps close one window just before opening the next.
                 try? await Task.sleep(for: .seconds(0.7))
                 guard !Task.isCancelled, self.hasNoWindows(), let app = self.closing?.app else { continue }
+                trace.debug("quitting")
                 app.terminate() // The polite kind: the app can still ask about unsaved work.
                 self.forget()
                 return
@@ -111,6 +140,8 @@ final class CloseWatcher {
     private func hasNoWindows() -> Bool {
         // A click from minutes ago (say, a save question that was cancelled) no longer counts.
         guard let closing, Date().timeIntervalSince(closing.started) < 120, mayQuit(closing.app) else { return false }
-        return openWindows(of: closing.app.processIdentifier)?.isEmpty == true
+        let windows = openWindows(of: closing.app.processIdentifier)
+        trace.debug("left open: \(windows?.count ?? -1)")
+        return windows?.isEmpty == true && !hasWindowOnScreen(closing.app.processIdentifier)
     }
 }

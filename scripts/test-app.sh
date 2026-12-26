@@ -8,9 +8,9 @@ cd "$(dirname "$0")/.."
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Build machines only."; exit 1; }
 part="$1"
 mkdir -p shots
-log stream --level debug --style compact --predicate 'subsystem == "io.github.wards999.porthole"' > shots/hover.log &
+log stream --level debug --style compact --predicate 'subsystem == "io.github.wards999.porthole"' > shots/trace.log &
 listening=$!
-trap 'kill $listening || true; screencapture -x shots/at-the-end.png || true; grep -h "hover]" shots/hover.log | tail -25 | sed "s/^/HOVER: /" || true' EXIT
+trap 'kill $listening || true; screencapture -x shots/at-the-end.png || true; grep -h "trace]" shots/trace.log | tail -25 | sed "s/^/TRACE: /" || true' EXIT
 swiftc -O scripts/drive.swift -o build/drive
 drive="$PWD/build/drive"
 edit=com.apple.TextEdit
@@ -59,6 +59,8 @@ for try in 1 2 3 4 5 6; do
 porthole; documents 1; "$drive" red-button-quickly $edit; sleep 5
 expect "a very quick first click quits too ($try)" no "$(running)"
 done
+documents 1; "$drive" yellow-button $edit; sleep 7
+expect "the yellow button minimizes" 1 "$("$drive" minimized $edit)"
 documents 1; "$drive" close-quietly $edit; sleep 5
 expect "closing without the red button doesn't quit" yes "$(running)"
 porthole

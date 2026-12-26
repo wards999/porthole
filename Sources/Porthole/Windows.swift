@@ -37,14 +37,29 @@ struct AppWindow {
     let isMain: Bool
 }
 
+/// What macOS itself is showing, for when an app wrongly says it has no windows.
+func hasWindowOnScreen(_ pid: pid_t) -> Bool {
+    let shown = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    return shown.contains { info in
+        guard info[kCGWindowOwnerPID as String] as? pid_t == pid, info[kCGWindowLayer as String] as? Int == 0,
+              info[kCGWindowAlpha as String] as? Double ?? 1 > 0, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds) else { return false }
+        return frame.width >= 100 && frame.height >= 60
+    }
+}
+
+/// The windows an app lists for accessibility. Nil if it didn't answer.
+func listedWindows(of pid: pid_t) -> [AXUIElement]? {
+    var list: CFTypeRef?
+    let answer = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &list)
+    return answer == .success || answer == .noValue ? list as? [AXUIElement] ?? [] : nil
+}
+
 /// Every open window of an app, on any desktop. Nil if the app didn't answer, which must never be
 /// mistaken for having no windows.
 func openWindows(of pid: pid_t) -> [AppWindow]? {
-    var list: CFTypeRef?
-    let answer = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &list)
-    guard answer == .success || answer == .noValue else { return nil }
-
-    var windows = (list as? [AXUIElement] ?? []).compactMap { element -> AppWindow? in
+    guard let listed = listedWindows(of: pid) else { return nil }
+    var windows = listed.compactMap { element -> AppWindow? in
         guard element.string(kAXRoleAttribute) == kAXWindowRole else { return nil } // Finder's desktop, for one.
         let kind = element.string(kAXSubroleAttribute)
         return AppWindow(id: Private.windowID(element), title: element.string(kAXTitleAttribute) ?? "", element: element,

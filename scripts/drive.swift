@@ -90,6 +90,9 @@ switch args[1] {
 case "red-button": // Click the front window's red button.
     let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
     click(center(frame(b as! AXUIElement)))
+case "yellow-button": // Click the front window's yellow button.
+    let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXMinimizeButton") } }
+    click(center(frame(b as! AXUIElement)))
 case "red-button-quickly": // No pause between pressing and letting go, so the window is gone almost at once.
     let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
     let p = center(frame(b as! AXUIElement))
