@@ -28,11 +28,12 @@ final class Previews {
         let delay = panel == nil ? Settings.previewDelay : 0.05
         opening = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
-            // An app can be slow to answer the first time it is asked.
-            for _ in 0..<4 {
+            // An app can be slow to answer the first time it is asked, or say it has no windows when it has.
+            for pause in [0.25, 0.25, 0.25, 0.25, 0.5, 0.5, 1, 1, 2, 2, 0] {
                 guard !Task.isCancelled, let self, !self.show(icon) else { return }
-                try? await Task.sleep(for: .seconds(0.25))
+                try? await Task.sleep(for: .seconds(pause))
             }
+            hoverLog.debug("gave up")
         }
     }
 
@@ -49,18 +50,30 @@ final class Previews {
         panel = nil
     }
 
-    /// False if the app didn't answer, so it is worth asking again.
+    /// False if there is nothing to show yet, so it is worth asking again.
     @discardableResult
     private func show(_ icon: DockIcon, afterAction: Bool = false) -> Bool {
         // Read now rather than on arrival, because a magnified icon grows.
-        guard let frame = icon.element.frame.map(flipped) else { return false }
+        guard let frame = icon.element.frame.map(flipped) else {
+            hoverLog.debug("no answer about the icon")
+            return false
+        }
         guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(frame) }),
               frame.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) || (afterAction && pointerIsNear()) else {
+            guard panel != nil else { // An icon that has just joined the Dock is still moving into place.
+                hoverLog.debug("the pointer isn't on the icon")
+                return false
+            }
             // The Dock can mention an icon again just as the pointer moves from it to the panel.
             if !pointerIsNear() { hide() }
             return true
         }
-        guard let windows = openWindows(of: icon.app.processIdentifier)?.filter(\.isMain) else { return icon.app.isTerminated }
+        guard let windows = openWindows(of: icon.app.processIdentifier)?.filter(\.isMain) else {
+            hoverLog.debug("no answer about windows")
+            return icon.app.isTerminated
+        }
+        hoverLog.debug("\(windows.count) windows")
+        if windows.isEmpty, panel == nil { return false }
         guard !windows.isEmpty, windows.count > 1 || afterAction || !Settings.severalOnly else {
             hide()
             return true

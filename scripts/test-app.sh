@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Build machines only."; exit 1; }
 part="$1"
 mkdir -p shots
-trap 'screencapture -x shots/at-the-end.png || true' EXIT
+log stream --level debug --style compact --predicate 'subsystem == "io.github.wards999.porthole"' > shots/hover.log &
+listening=$!
+trap 'kill $listening || true; screencapture -x shots/at-the-end.png || true; grep -h "hover]" shots/hover.log | tail -25 | sed "s/^/HOVER: /" || true' EXIT
 swiftc -O scripts/drive.swift -o build/drive
 drive="$PWD/build/drive"
 edit=com.apple.TextEdit

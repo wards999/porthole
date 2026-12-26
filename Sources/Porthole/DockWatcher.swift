@@ -1,6 +1,10 @@
 import AppKit
 import ApplicationServices
+import OSLog
 import PortholeCore
+
+/// What was decided and why, for the tests to read. macOS drops these unless something is listening.
+let hoverLog = Logger(subsystem: "io.github.wards999.porthole", category: "hover")
 
 /// A running app's icon in the Dock.
 struct DockIcon {
@@ -77,18 +81,23 @@ final class DockWatcher {
     }
 
     private func hoverChanged() {
-        tell(hoveredIcon())
-        // Now and then the Dock's answer is out of date and it never says so, so it is checked against the pointer
-        // until the two have agreed twice.
+        hoverLog.debug("the Dock announced a change")
+        tell(selectedIcon())
+        // Now and then the Dock's answer is out of date, or empty, and it never says so. So the icon is also looked for
+        // under the pointer, until the answer has been the same twice.
         settling?.cancel()
         settling = Task { [weak self] in
-            var agreed = 0
+            var agreed = 0, last: AXUIElement?
             for _ in 0..<40 {
                 try? await Task.sleep(for: .seconds(0.25))
                 guard !Task.isCancelled, let self else { return }
-                let icon = self.hoveredIcon(), isOn = icon.map(self.pointerIsOn) ?? true
-                self.tell(isOn ? icon : nil)
-                agreed = isOn ? agreed + 1 : 0
+                let icon = self.pointedIcon()
+                self.tell(icon)
+                // Nothing under a pointer that is on the Dock may only mean an app that is still opening.
+                guard icon != nil || !self.pointerIsOnDock() else { agreed = 0; continue }
+                let same = icon.map { icon in last.map { CFEqual(icon.element, $0) } ?? false } ?? (last == nil)
+                agreed = same ? agreed + 1 : 1
+                last = icon?.element
                 if agreed == 2 { return }
             }
         }
@@ -98,16 +107,27 @@ final class DockWatcher {
         if let icon, let told, CFEqual(icon.element, told.element), icon.app == told.app { return }
         if icon == nil, told == nil { return }
         told = icon
+        hoverLog.debug("on \(icon?.app.bundleIdentifier ?? "nothing", privacy: .public)")
         onHover(icon)
     }
 
-    private func pointerIsOn(_ icon: DockIcon) -> Bool {
-        icon.element.frame.map(flipped)?.insetBy(dx: -10, dy: -10).contains(NSEvent.mouseLocation) == true
+    private func pointerIsOn(_ element: AXUIElement, within slack: CGFloat) -> Bool {
+        element.frame.map(flipped)?.insetBy(dx: -slack, dy: -slack).contains(NSEvent.mouseLocation) == true
     }
 
-    private func hoveredIcon() -> DockIcon? {
-        guard let list, let item = list.elements(kAXSelectedChildrenAttribute).first,
-              item.string(kAXSubroleAttribute) == "AXApplicationDockItem",
+    private func pointerIsOnDock() -> Bool { list.map { pointerIsOn($0, within: 0) } ?? false }
+
+    private func selectedIcon() -> DockIcon? { list?.elements(kAXSelectedChildrenAttribute).first.flatMap(icon) }
+
+    /// The Dock's own answer if the pointer is there, or else whichever icon it is really on.
+    private func pointedIcon() -> DockIcon? {
+        if let icon = selectedIcon(), pointerIsOn(icon.element, within: 10) { return icon }
+        guard let list, pointerIsOnDock() else { return nil }
+        return list.elements(kAXChildrenAttribute).first { pointerIsOn($0, within: 0) }.flatMap(icon)
+    }
+
+    private func icon(_ item: AXUIElement) -> DockIcon? {
+        guard let list, item.string(kAXSubroleAttribute) == "AXApplicationDockItem",
               let url = item.value(kAXURLAttribute) as? URL, let app = runningApp(at: url) else { return nil }
         var edge = DockEdge.bottom
         if list.string(kAXOrientationAttribute) == kAXVerticalOrientationValue, let frame = item.frame {

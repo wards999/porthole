@@ -12,7 +12,7 @@ func frame(_ e: AXUIElement) -> CGRect {
     if let s = get(e, "AXSize") { AXValueGetValue(s as! AXValue, .cgSize, &f.size) }
     return f
 }
-func fail(_ why: String) -> Never { print("DRIVE: \(why)"); exit(1) }
+func fail(_ why: String) -> Never { FileHandle.standardError.write(Data("DRIVE: \(why)\n".utf8)); exit(1) }
 func app(_ id: String) -> AXUIElement {
     guard let a = NSRunningApplication.runningApplications(withBundleIdentifier: id).first else { fail("\(id) isn't running") }
     return AXUIElementCreateApplication(a.processIdentifier)
