@@ -1,6 +1,6 @@
 #!/bin/bash
 # Works the built app the way a person would, or measures what it uses.
-# Usage: test-app.sh red-button | closing | previews | settings | permissions | extras | style | uses-idle | uses-after. The parts don't depend on each
+# Usage: test-app.sh red-button | closing | browser | previews | settings | permissions | extras | style | uses-idle | uses-after. The parts don't depend on each
 # other, so build machines run them side by side.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
@@ -10,7 +10,10 @@ part="$1"
 mkdir -p shots
 log stream --level debug --style compact --predicate 'subsystem == "io.github.wards999.porthole"' > shots/trace.log &
 listening=$!
-trap 'kill $listening || true; screencapture -x shots/at-the-end.png || true; grep -h "trace]" shots/trace.log | tail -25 | sed "s/^/TRACE: /" || true' EXIT
+# A test that gets stuck says so, with a picture, rather than looking as if there was no machine for it.
+(sleep 480; echo "FAIL: stuck"; screencapture -x shots/stuck.png; kill $$; pkill -x drive; pkill -x open) &
+limit=$!
+trap 'kill $listening $limit || true; screencapture -x shots/at-the-end.png || true; grep -h "trace]" shots/trace.log | tail -25 | sed "s/^/TRACE: /" || true' EXIT
 swiftc -O scripts/drive.swift -o build/drive
 drive="$PWD/build/drive"
 edit=com.apple.TextEdit
@@ -106,7 +109,7 @@ expect "nothing quits with the feature off" yes "$(running)"
 closing() {
 porthole
 documents 1; "$drive" red-button-slide-off $edit; sleep 1
-expect "letting go away from the red button closes nothing" 1 "$("$drive" count $edit)"
+expect "letting go away from the red button closes nothing" yes "$("$drive" shown $edit 1 && echo yes)"
 "$drive" close-quietly $edit; sleep 6
 expect "and doesn't count when the window closes later" yes "$(running)"
 documents 1; "$drive" command-w; sleep 6
@@ -151,20 +154,23 @@ expect "but not if that is cancelled" "yes 1" "$(running) $("$drive" count $edit
 porthole -quitOnCommandW YES -excluded "($edit)"
 documents 1; "$drive" command-w; sleep 6
 expect "Command-W leaves apps on the Never Quit list" "yes 0" "$(running) $("$drive" count $edit)"
-pkill -x TextEdit || true
+}
 
 # A real browser, whose tabs Command-W closes one at a time.
+browser() {
 chrome="Google Chrome"
-if [ -d "/Applications/$chrome.app" ]; then
 porthole -quitOnCommandW YES
-browse() { pkill -x "$chrome" || true; sleep 2; open -a "$chrome" --args --no-first-run --no-default-browser-check --user-data-dir="$PWD/build/chrome" about:blank; "$drive" shown com.google.Chrome 1; sleep 4; }
+browse() { # Started without "open", which can wait forever for Chrome to say it is ready.
+  pkill -x "$chrome" || true; sleep 2
+  "/Applications/$chrome.app/Contents/MacOS/$chrome" --no-first-run --no-default-browser-check --use-mock-keychain --user-data-dir="$PWD/build/chrome" about:blank > /dev/null 2>&1 &
+  "$drive" shown com.google.Chrome 1; sleep 4; screencapture -x shots/chrome-open.png || true
+}
 browse; "$drive" command-t; sleep 2; "$drive" command-w; sleep 7; screencapture -x shots/chrome.png || true
 expect "Command-W on one of two tabs leaves the browser" 1 "$(pgrep -x "$chrome" | wc -l | tr -d ' ')"
 "$drive" command-w
 expect "and on the last tab quits it" no "$(quits "$chrome")"
 browse; "$drive" red-button com.google.Chrome
 expect "the red button quits a browser" no "$(quits "$chrome")"
-else echo "DRIVE: no Chrome here"; fi
 }
 
 previews() {
