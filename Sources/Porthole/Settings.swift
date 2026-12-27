@@ -16,6 +16,12 @@ enum Settings {
         set { store.set(newValue, forKey: "quitOnClose"); announce() }
     }
 
+    /// Off unless chosen: closing a browser's last tab with Command-W would quit the browser.
+    static var quitOnCommandW: Bool {
+        get { store.bool(forKey: "quitOnCommandW") }
+        set { store.set(newValue, forKey: "quitOnCommandW"); announce() }
+    }
+
     static var previews: Bool {
         get { store.bool(forKey: "previews") }
         set { store.set(newValue, forKey: "previews"); announce() }

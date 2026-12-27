@@ -75,3 +75,6 @@ public func couldBeCloseButton(_ point: CGPoint, window: CGRect) -> Bool {
     window.contains(point) && point.y - window.minY < 70
         && min(point.x - window.minX, window.maxX - point.x) < 70
 }
+
+/// Chrome, Brave, Edge and the like name an installed web app after themselves: com.brave.Browser.app.abc.
+public func isWebApp(_ id: String, of browser: String) -> Bool { id.hasPrefix(browser + ".app.") }

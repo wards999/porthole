@@ -39,6 +39,16 @@ func click(_ p: CGPoint) {
     usleep(90_000)
     CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
 }
+/// Command and a key, pressed in turn as fingers would.
+func command(_ code: CGKeyCode) {
+    for (key, down) in [(55, true), (code, true), (code, false), (55, false)] as [(CGKeyCode, Bool)] {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: down)!
+        if key == 55 { event.type = .flagsChanged }
+        event.flags = key == 55 && !down ? [] : .maskCommand
+        event.post(tap: .cghidEventTap)
+        usleep(80_000)
+    }
+}
 func center(_ f: CGRect) -> CGPoint { CGPoint(x: f.midX, y: f.midY) }
 /// Asks the window list rather than the app, so that Porthole is still the first to question it.
 func shown(_ id: String) -> Int {
@@ -115,12 +125,30 @@ case "front": // The app in use, and the one whose window is on top.
     let top = all.first { $0["kCGWindowLayer"] as? Int == 0 }?["kCGWindowOwnerName"] as? String
     print("\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")/\(top ?? "none")")
 case "command-w": // To whichever window has the keyboard.
-    for down in [true, false] {
-        let key = CGEvent(keyboardEventSource: nil, virtualKey: 13, keyDown: down)!
-        key.flags = .maskCommand
-        key.post(tap: .cghidEventTap)
-        usleep(80_000)
+    command(13)
+case "command-t": command(17)
+case "type": // One letter.
+    for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)!.post(tap: .cghidEventTap); usleep(80_000) }
+case "red-button-slide-off": // Press it, then let go somewhere else.
+    let b = wait(5, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
+    let p = center(frame(b as! AXUIElement))
+    move(p); usleep(200_000)
+    CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left)!.post(tap: .cghidEventTap)
+    for step in 1...20 {
+        usleep(30_000)
+        CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: CGPoint(x: p.x + 8 * Double(step), y: p.y + 8 * Double(step)), mouseButton: .left)!.post(tap: .cghidEventTap)
     }
+    CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: p.x + 160, y: p.y + 160), mouseButton: .left)!.post(tap: .cghidEventTap)
+case "fill-screen":
+    AXUIElementSetAttributeValue(wait(5, "a window") { windows(args[2]).first }, "AXFullScreen" as CFString, kCFBooleanTrue)
+    usleep(4_000_000)
+case "red-button-full-screen": // It only appears once the pointer rests at the top of the screen.
+    move(CGPoint(x: 300, y: 300)); move(CGPoint(x: 300, y: 0)); usleep(2_000_000)
+    let b = wait(5, "a red button") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } }
+    print("DRIVE: the red button is at \(frame(b as! AXUIElement))")
+    click(center(frame(b as! AXUIElement)))
+case "answer": // Press a button in the question an app is asking.
+    AXUIElementPerformAction(wait(5, args[3]) { item(args[3], in: app(args[2])) }, "AXPress" as CFString)
 case "count": print(windows(args[2]).count)
 case "minimize":
     for w in windows(args[2]) { AXUIElementSetAttributeValue(w, "AXMinimized" as CFString, kCFBooleanTrue) }

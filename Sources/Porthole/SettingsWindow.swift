@@ -16,6 +16,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     private let sizeLabel = NSTextField(labelWithString: "")
     private let delayLabel = NSTextField(labelWithString: "")
     private lazy var quit = checkbox("Quit an app when its last window is closed", #selector(quitChanged))
+    private lazy var commandW = checkbox("Also when it is closed with ⌘W", #selector(commandWChanged))
     private lazy var previews = checkbox("Show an app's windows when pointing at its Dock icon", #selector(previewsChanged))
     private lazy var peek = checkbox("Show the whole window when pointing at its preview", #selector(peekChanged))
     private lazy var several = checkbox("Only for apps with more than one window", #selector(severalChanged))
@@ -93,7 +94,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         scroll.documentView = table
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder
-        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 80).isActive = true
+        scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 72).isActive = true
 
         let menu = NSMenu()
         menu.delegate = self
@@ -106,7 +107,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         note.textColor = .secondaryLabelColor
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         note.preferredMaxLayoutWidth = 298
-        let section = section("Red Button", width: 330, [quit, caption("Never quit these apps:"), scroll, buttons, note])
+        let section = section("Red Button", width: 330, [quit, commandW, caption("Never quit these apps:"), scroll, buttons, note])
         scroll.widthAnchor.constraint(equalToConstant: 298).isActive = true
         return section
     }
@@ -201,6 +202,8 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     /// Also called when the menu in the menu bar changes one.
     @objc private func refresh() {
         quit.state = Settings.quitOnClose ? .on : .off
+        commandW.state = Settings.quitOnCommandW ? .on : .off
+        commandW.isEnabled = Settings.quitOnClose
         previews.state = Settings.previews ? .on : .off
         peek.state = Settings.peek ? .on : .off
         several.state = Settings.severalOnly ? .on : .off
@@ -272,6 +275,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     // MARK: Changing them
 
     @objc private func quitChanged() { Settings.quitOnClose = quit.state == .on; refresh() }
+    @objc private func commandWChanged() { Settings.quitOnCommandW = commandW.state == .on }
     @objc private func previewsChanged() {
         Settings.previews = previews.state == .on
         if Settings.previews, Permissions.needsSetup { Companion.setup.open() }

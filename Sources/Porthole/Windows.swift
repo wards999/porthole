@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import PortholeCore
 
 extension AXUIElement {
     func value(_ name: String) -> CFTypeRef? {
@@ -38,13 +39,33 @@ struct AppWindow {
 }
 
 /// What macOS itself is showing, for when an app wrongly says it has no windows.
-func hasWindowOnScreen(_ pid: pid_t) -> Bool {
+func hasWindowOnScreen(_ pid: pid_t) -> Bool { frontWindow(of: pid) != nil }
+
+/// An app's topmost window, without asking the app.
+func frontWindow(of pid: pid_t) -> CGWindowID? {
     let shown = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    return shown.contains { info in
+    return shown.first { info in
         guard info[kCGWindowOwnerPID as String] as? pid_t == pid, info[kCGWindowLayer as String] as? Int == 0,
               info[kCGWindowAlpha as String] as? Double ?? 1 > 0, let bounds = info[kCGWindowBounds as String] as? NSDictionary,
               let frame = CGRect(dictionaryRepresentation: bounds) else { return false }
         return frame.width >= 100 && frame.height >= 60
+    }?[kCGWindowNumber as String] as? CGWindowID
+}
+
+/// Whether an app is waiting for an answer, such as "Save changes?".
+func isAsking(_ pid: pid_t) -> Bool {
+    (listedWindows(of: pid) ?? []).contains { window in
+        window.value(kAXModalAttribute) as? Bool == true || window.string(kAXSubroleAttribute) == kAXDialogSubrole
+            || window.elements(kAXChildrenAttribute).contains { $0.string(kAXRoleAttribute) == kAXSheetRole }
+    }
+}
+
+/// Whether web apps installed from this browser are open. They are apps of their own, but close with it.
+@MainActor
+func hasWebApps(_ browser: NSRunningApplication) -> Bool {
+    guard let id = browser.bundleIdentifier else { return false }
+    return NSWorkspace.shared.runningApplications.contains {
+        $0.activationPolicy == .regular && !$0.isTerminated && isWebApp($0.bundleIdentifier ?? "", of: id)
     }
 }
 

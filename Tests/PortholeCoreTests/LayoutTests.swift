@@ -52,3 +52,9 @@ func everyTileIsInsideThePanelAndThePanelFits(count: Int, setup: (vertical: Bool
     #expect(!couldBeCloseButton(CGPoint(x: 118, y: 400), window: window))
     #expect(!couldBeCloseButton(CGPoint(x: 90, y: 118), window: window))
 }
+
+@Test func webAppsAreToldFromTheirBrowser() {
+    #expect(isWebApp("com.brave.Browser.app.abcdef", of: "com.brave.Browser"))
+    #expect(!isWebApp("com.brave.Browser", of: "com.brave.Browser"))
+    #expect(!isWebApp("com.brave.Browser.app.abcdef", of: "com.google.Chrome"))
+}

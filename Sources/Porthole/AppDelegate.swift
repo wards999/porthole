@@ -68,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func apply() {
         let allowed = Permissions.accessibility
         if !allowed { waitForPermission() }
-        if allowed, Settings.quitOnClose { closeWatcher.start() } else { closeWatcher.stop() }
+        if allowed, Settings.quitOnClose { closeWatcher.start(commandW: Settings.quitOnCommandW) } else { closeWatcher.stop() }
         if allowed, Settings.previews || Settings.dockClick != .nothing { dockWatcher.start() } else { dockWatcher.stop() }
         if !allowed || !Settings.previews { previews.hide() }
         if !allowed || Settings.dockClick == .nothing { dockClicks.hover(nil) }

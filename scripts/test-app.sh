@@ -1,6 +1,6 @@
 #!/bin/bash
 # Works the built app the way a person would, or measures what it uses.
-# Usage: test-app.sh red-button | previews | settings | permissions | extras | style | uses-idle | uses-after. The parts don't depend on each
+# Usage: test-app.sh red-button | closing | previews | settings | permissions | extras | style | uses-idle | uses-after. The parts don't depend on each
 # other, so build machines run them side by side.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
@@ -44,6 +44,14 @@ porthole() { # launch options
   sleep 4
   pgrep -x Porthole > /dev/null || { echo "FAIL: Porthole isn't running"; exit 1; }
 }
+test_app() { # Build Minimizer with this bundle identifier.
+  rm -rf build/Minimizer.app; mkdir -p build/Minimizer.app/Contents/MacOS
+  swiftc -O scripts/minimizer.swift -o build/Minimizer.app/Contents/MacOS/Minimizer
+  plutil -create xml1 build/Minimizer.app/Contents/Info.plist
+  for pair in CFBundleIdentifier="$1" CFBundleName=Minimizer CFBundleExecutable=Minimizer CFBundlePackageType=APPL; do
+    plutil -insert "${pair%%=*}" -string "${pair#*=}" build/Minimizer.app/Contents/Info.plist
+  done
+}
 defaults write $edit NSQuitAlwaysKeepsWindows -bool false
 
 red_button() {
@@ -75,11 +83,7 @@ defaults delete io.github.wards999.porthole excluded || true
 porthole -excluded "($edit)"
 documents 1; "$drive" red-button $edit; sleep 5
 expect "an app on the Never Quit list stays open" yes "$(running)"
-mkdir -p build/Minimizer.app/Contents/MacOS; swiftc -O scripts/minimizer.swift -o build/Minimizer.app/Contents/MacOS/Minimizer
-plutil -create xml1 build/Minimizer.app/Contents/Info.plist
-for pair in CFBundleIdentifier=test.minimizer CFBundleName=Minimizer CFBundleExecutable=Minimizer CFBundlePackageType=APPL; do
-  plutil -insert "${pair%%=*}" -string "${pair#*=}" build/Minimizer.app/Contents/Info.plist
-done
+test_app test.minimizer
 minimizer() { pkill -x TextEdit || true; pkill -x Minimizer || true; sleep 1; open -n build/Minimizer.app --args "$1"; "$drive" shown test.minimizer "$1"; sleep 2; }
 still() { pgrep -x Minimizer > /dev/null && echo yes || echo no; }
 porthole
@@ -97,6 +101,70 @@ pkill -x Minimizer || true
 porthole -quitOnClose NO
 documents 1; "$drive" red-button $edit; sleep 5
 expect "nothing quits with the feature off" yes "$(running)"
+}
+
+closing() {
+porthole
+documents 1; "$drive" red-button-slide-off $edit; sleep 1
+expect "letting go away from the red button closes nothing" 1 "$("$drive" count $edit)"
+"$drive" close-quietly $edit; sleep 6
+expect "and doesn't count when the window closes later" yes "$(running)"
+documents 1; "$drive" command-w; sleep 6
+expect "Command-W doesn't quit unless turned on" "yes 0" "$(running) $("$drive" count $edit)"
+
+documents 1; "$drive" fill-screen $edit
+expect "the window fills the screen" yes "$("$drive" full-screen $edit)"
+"$drive" red-button-full-screen $edit; sleep 1; screencapture -x shots/full-screen-closed.png || true
+expect "the red button of a full-screen window quits" no "$(quits TextEdit)"
+documents 2; "$drive" fill-screen $edit; "$drive" red-button-full-screen $edit; sleep 7
+expect "but not with another window open" "yes 1" "$(running) $("$drive" count $edit)"
+documents 2; "$drive" fill-screen $edit; open -a Finder; sleep 3; open build/doc1.txt -a TextEdit; sleep 3
+"$drive" red-button $edit; sleep 7
+expect "a full-screen window elsewhere counts as open" yes "$(running)"
+
+test_app $edit.app.test
+web() { open -n build/Minimizer.app --args 1; "$drive" shown $edit.app.test 1; sleep 1; open -a TextEdit; sleep 2; }
+documents 1; web; "$drive" red-button $edit; sleep 7
+expect "a browser stays open for its web apps" "yes 0" "$(running) $("$drive" count $edit)"
+pkill -x Minimizer; documents 1; "$drive" red-button $edit
+expect "and quits without them" no "$(quits TextEdit)"
+
+porthole -quitOnCommandW YES
+for try in 1 2 3; do
+documents 1; "$drive" command-w
+expect "Command-W on the only window quits ($try)" no "$(quits TextEdit)"
+done
+documents 2; "$drive" command-w; sleep 7
+expect "Command-W with another window open doesn't" "yes 1" "$(running) $("$drive" count $edit)"
+"$drive" command-w
+expect "then does on the last" no "$(quits TextEdit)"
+documents 1; "$drive" close-quietly $edit; sleep 5; "$drive" command-w; sleep 5
+expect "Command-W with no window open doesn't quit" yes "$(running)"
+defaults write $edit NSShowAppCentricOpenPanelInsteadOfUntitledFile -bool false
+unsaved() { pkill -x TextEdit || true; sleep 1; open -F -a TextEdit; "$drive" shown $edit 1; sleep 2; "$drive" type; sleep 1; "$drive" command-w; sleep 9; }
+unsaved; screencapture -x shots/unsaved.png || true
+expect "it waits for the answer about unsaved work" yes "$(running)"
+"$drive" answer $edit Delete
+expect "and quits once answered" no "$(quits TextEdit)"
+unsaved; "$drive" answer $edit Cancel; sleep 5
+expect "but not if that is cancelled" "yes 1" "$(running) $("$drive" count $edit)"
+porthole -quitOnCommandW YES -excluded "($edit)"
+documents 1; "$drive" command-w; sleep 6
+expect "Command-W leaves apps on the Never Quit list" "yes 0" "$(running) $("$drive" count $edit)"
+pkill -x TextEdit || true
+
+# A real browser, whose tabs Command-W closes one at a time.
+chrome="Google Chrome"
+if [ -d "/Applications/$chrome.app" ]; then
+porthole -quitOnCommandW YES
+browse() { pkill -x "$chrome" || true; sleep 2; open -a "$chrome" --args --no-first-run --no-default-browser-check --user-data-dir="$PWD/build/chrome" about:blank; "$drive" shown com.google.Chrome 1; sleep 4; }
+browse; "$drive" command-t; sleep 2; "$drive" command-w; sleep 7; screencapture -x shots/chrome.png || true
+expect "Command-W on one of two tabs leaves the browser" 1 "$(pgrep -x "$chrome" | wc -l | tr -d ' ')"
+"$drive" command-w
+expect "and on the last tab quits it" no "$(quits "$chrome")"
+browse; "$drive" red-button com.google.Chrome
+expect "the red button quits a browser" no "$(quits "$chrome")"
+else echo "DRIVE: no Chrome here"; fi
 }
 
 previews() {
@@ -223,6 +291,9 @@ expect "and stays open" yes "$(running)"
 expect "removing it takes it off the list" 0 "$(defaults read $settings excluded | grep -c $edit || true)"
 documents 1; "$drive" red-button $edit
 expect "and it quits again" no "$(quits TextEdit)"
+"$drive" settings-click "Also when it is closed with ⌘W"; sleep 1; screencapture -x shots/settings-command-w.png || true
+documents 1; "$drive" command-w
+expect "turning on Command-W works at once" no "$(quits TextEdit)"
 "$drive" settings-click "Clicking the Dock icon"; sleep 1; "$drive" settings-click "Minimize its window"; sleep 1; screencapture -x shots/settings-dock-click.png || true
 expect "the Dock click choice is saved" 1 "$(defaults read $settings dockClick)"
 "$drive" settings-click "Quit an app when its last window is closed"; sleep 1
