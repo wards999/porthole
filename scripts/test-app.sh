@@ -30,6 +30,8 @@ for service in kTCCServiceAccessibility kTCCServiceScreenCapture; do
   allow $service "$drive" 1
 done
 sudo killall tccd || true
+# The pointer may still be on a Dock icon, or a question from macOS on the screen.
+"$drive" away; "$drive" allow-pictures 2> /dev/null
 
 failures=0
 expect() { # what, wanted, got
