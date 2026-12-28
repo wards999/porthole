@@ -54,7 +54,8 @@ func everyTileIsInsideThePanelAndThePanelFits(count: Int, setup: (vertical: Bool
 }
 
 @Test func webAppsAreToldFromTheirBrowser() {
-    #expect(isWebApp("com.brave.Browser.app.abcdef", of: "com.brave.Browser"))
-    #expect(!isWebApp("com.brave.Browser", of: "com.brave.Browser"))
-    #expect(!isWebApp("com.brave.Browser.app.abcdef", of: "com.google.Chrome"))
+    #expect(isWebApp("com.brave.Browser.app.abcdef", label: nil, of: "com.brave.Browser"))
+    #expect(isWebApp("org.example.music", label: "com.brave.Browser", of: "com.brave.Browser"))
+    #expect(!isWebApp("com.brave.Browser", label: nil, of: "com.brave.Browser"))
+    #expect(!isWebApp("com.brave.Browser.app.abcdef", label: "com.brave.Browser", of: "com.google.Chrome"))
 }

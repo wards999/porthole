@@ -47,11 +47,11 @@ porthole() { # launch options
   sleep 4
   pgrep -x Porthole > /dev/null || { echo "FAIL: Porthole isn't running"; exit 1; }
 }
-test_app() { # Build Minimizer with this bundle identifier.
+test_app() { # Build Minimizer with this bundle identifier, and any other details.
   rm -rf build/Minimizer.app; mkdir -p build/Minimizer.app/Contents/MacOS
   swiftc -O scripts/minimizer.swift -o build/Minimizer.app/Contents/MacOS/Minimizer
   plutil -create xml1 build/Minimizer.app/Contents/Info.plist
-  for pair in CFBundleIdentifier="$1" CFBundleName=Minimizer CFBundleExecutable=Minimizer CFBundlePackageType=APPL; do
+  for pair in CFBundleIdentifier="$1" CFBundleName=Minimizer CFBundleExecutable=Minimizer CFBundlePackageType=APPL "${@:2}"; do
     plutil -insert "${pair%%=*}" -string "${pair#*=}" build/Minimizer.app/Contents/Info.plist
   done
 }
@@ -126,9 +126,12 @@ documents 2; "$drive" fill-screen $edit; open -a Finder; sleep 3; open build/doc
 expect "a full-screen window elsewhere counts as open" yes "$(running)"
 
 test_app $edit.app.test
-web() { open -n build/Minimizer.app --args 1; "$drive" shown $edit.app.test 1; sleep 1; open -a TextEdit; sleep 2; }
-documents 1; web; "$drive" red-button $edit; sleep 7
+web() { open -n build/Minimizer.app --args 1; "$drive" shown "$1" 1; sleep 1; open -a TextEdit; sleep 2; }
+documents 1; web $edit.app.test; "$drive" red-button $edit; sleep 7
 expect "a browser stays open for its web apps" "yes 0" "$(running) $("$drive" count $edit)"
+pkill -x Minimizer; test_app test.webapp CrBundleIdentifier=$edit
+documents 1; web test.webapp; "$drive" red-button $edit; sleep 7
+expect "and for ones only labelled as its own" "yes 0" "$(running) $("$drive" count $edit)"
 pkill -x Minimizer; documents 1; "$drive" red-button $edit
 expect "and quits without them" no "$(quits TextEdit)"
 

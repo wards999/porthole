@@ -65,7 +65,10 @@ func isAsking(_ pid: pid_t) -> Bool {
 func hasWebApps(_ browser: NSRunningApplication) -> Bool {
     guard let id = browser.bundleIdentifier else { return false }
     return NSWorkspace.shared.runningApplications.contains {
-        $0.activationPolicy == .regular && !$0.isTerminated && isWebApp($0.bundleIdentifier ?? "", of: id)
+        guard $0.activationPolicy == .regular, !$0.isTerminated, $0 != browser else { return false }
+        // Read directly, because Bundle would keep every app's details in memory.
+        let info = $0.bundleURL.flatMap { NSDictionary(contentsOf: $0.appending(path: "Contents/Info.plist")) }
+        return isWebApp($0.bundleIdentifier ?? "", label: info?["CrBundleIdentifier"] as? String, of: id)
     }
 }
 
