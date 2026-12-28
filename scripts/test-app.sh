@@ -1,7 +1,7 @@
 #!/bin/bash
 # Works the built app the way a person would, or measures what it uses.
 # Usage: test-app.sh red-button | closing | browser | previews | settings | permissions | extras | style | uses-idle | uses-after. The parts don't depend on each
-# other, so build machines run them side by side.
+# other, so they can share a machine in any order.
 # Throwaway build machines only: it grants itself permissions and closes apps.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +17,9 @@ trap 'kill $listening $limit || true; screencapture -x shots/at-the-end.png || t
 swiftc -O scripts/drive.swift -o build/drive
 drive="$PWD/build/drive"
 edit=com.apple.TextEdit
+# Whatever an earlier part left on this machine.
+for app in Porthole TextEdit Minimizer "Google Chrome" "System Settings"; do pkill -x "$app" || true; done
+defaults delete io.github.wards999.porthole 2> /dev/null || true
 
 allow() { # service, client, 0 for a bundle identifier or 1 for a path
   sudo sqlite3 -cmd ".timeout 10000" "/Library/Application Support/com.apple.TCC/TCC.db" \

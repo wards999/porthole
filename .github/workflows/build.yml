@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: Only this part of the tests (all if empty)
+        description: Only these parts of the tests, separated by spaces (all if empty)
 permissions:
   contents: read
 concurrency:
@@ -52,11 +52,12 @@ jobs:
   try:
     needs: app
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.part && format('["{0}"]', inputs.part) || '["red-button", "closing", "browser", "previews", "settings", "permissions", "extras", "style", "uses-idle", "uses-after"]') }}
+        # Three groups of about ten minutes each, because waiting for a Mac takes longer than the tests.
+        parts: ${{ fromJSON(inputs.part && format('["{0}"]', inputs.part) || '["red-button previews extras", "closing settings style", "browser permissions uses-idle uses-after"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -67,12 +68,20 @@ jobs:
         run: |
           hdiutil attach dist/*.dmg -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg"
           mkdir -p build && ditto "$RUNNER_TEMP/dmg/Porthole.app" build/Porthole.app
-      - run: bash scripts/test-app.sh ${{ matrix.part }}
+      - name: Try each part, even if one before it failed
+        run: |
+          failed=""
+          for part in ${{ matrix.parts }}; do
+            echo "PART: $part"
+            bash scripts/test-app.sh "$part" || failed="$failed $part"
+            mkdir -p "all/$part" && mv shots/* "all/$part/"
+          done
+          [ -z "$failed" ] || { echo "FAIL: parts that failed:$failed"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.part }}
-          path: shots
+          name: screenshots-${{ matrix.parts }}
+          path: all
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [unit, app, update, try]
