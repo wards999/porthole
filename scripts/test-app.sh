@@ -142,6 +142,7 @@ expect "and quits without them" no "$(quits TextEdit)"
 
 # Apps in the menu bar, which go on working without a window.
 pkill -x TextEdit || true; test_app test.menubar
+"$drive" minimize com.apple.finder # It would cover an app that has no Dock icon to come forward with.
 menubar() { pkill -x Minimizer || true; sleep 1; open -n build/Minimizer.app --args 1 closes "$@"; "$drive" shown test.menubar 1; sleep 2; "$drive" red-button test.menubar; }
 left() { sleep 7; echo "$(pgrep -x Minimizer > /dev/null && echo yes || echo no) $("$drive" count test.menubar)"; }
 menubar icon undocked

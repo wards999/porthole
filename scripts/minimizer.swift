@@ -17,7 +17,7 @@ final class Minimizer: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.makeKeyAndOrderFront(nil)
-            window.orderFrontRegardless() // An app without a Dock icon opens behind the one in use.
+            window.orderFrontRegardless()
             windows.append(window)
         }
     }
