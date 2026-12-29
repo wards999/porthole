@@ -216,6 +216,10 @@ final class CloseWatcher {
                 try? await Task.sleep(for: .seconds(0.7))
                 guard !Task.isCancelled, self.hasNoWindows(), let app = self.closing?.app else { continue }
                 guard !hasWebApps(app) else { trace.debug("kept for its web apps"); return self.forget() }
+                guard !isMenuBarApp(app), !(Settings.keepMenuBarApps && hasMenuBarIcon(app.processIdentifier)) else {
+                    trace.debug("kept for its place in the menu bar")
+                    return self.forget()
+                }
                 trace.debug("quitting")
                 app.terminate() // The polite kind: the app can still ask about unsaved work.
                 self.forget()

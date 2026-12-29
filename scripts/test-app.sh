@@ -140,6 +140,24 @@ expect "and for ones only labelled as its own" "yes 0" "$(running) $("$drive" co
 pkill -x Minimizer; documents 1; "$drive" red-button $edit
 expect "and quits without them" no "$(quits TextEdit)"
 
+# Apps in the menu bar, which go on working without a window.
+pkill -x TextEdit || true; test_app test.menubar
+menubar() { pkill -x Minimizer || true; sleep 1; open -n build/Minimizer.app --args 1 closes "$@"; "$drive" shown test.menubar 1; sleep 2; "$drive" red-button test.menubar; }
+left() { sleep 7; echo "$(pgrep -x Minimizer > /dev/null && echo yes || echo no) $("$drive" count test.menubar)"; }
+menubar icon undocked
+expect "a menu bar app with no Dock icon stays, without its window" "yes 0" "$(left)"
+menubar icon
+expect "so does one with both icons" "yes 0" "$(left)"
+menubar
+expect "the same app with no menu bar icon quits" no "$(quits Minimizer)"
+porthole -keepMenuBarApps NO
+menubar icon
+expect "one with both icons quits with that turned off" no "$(quits Minimizer)"
+pkill -x Minimizer || true; test_app test.menubar LSUIElement=1
+menubar icon
+expect "but not one that only borrows its Dock icon" "yes 0" "$(left)"
+pkill -x Minimizer || true
+
 porthole -quitOnCommandW YES
 for try in 1 2 3; do
 documents 1; "$drive" command-w
@@ -308,6 +326,8 @@ expect "and it quits again" no "$(quits TextEdit)"
 "$drive" settings-click "Also when it is closed with ⌘W"; sleep 1; screencapture -x shots/settings-command-w.png || true
 documents 1; "$drive" command-w
 expect "turning on Command-W works at once" no "$(quits TextEdit)"
+"$drive" settings-click "Keep apps with a menu bar icon running"; sleep 1
+expect "turning off keeping menu bar apps is saved" 0 "$(defaults read $settings keepMenuBarApps)"
 "$drive" settings-click "Clicking the Dock icon"; sleep 1; "$drive" settings-click "Minimize its window"; sleep 1; screencapture -x shots/settings-dock-click.png || true
 expect "the Dock click choice is saved" 1 "$(defaults read $settings dockClick)"
 "$drive" settings-click "Quit an app when its last window is closed"; sleep 1

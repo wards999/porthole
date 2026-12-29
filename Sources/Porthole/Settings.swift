@@ -8,7 +8,7 @@ enum Settings {
     static let sizes = 0.6...2.0
 
     static func register() {
-        store.register(defaults: ["quitOnClose": true, "previews": true, "previewSize": 1.0, "previewDelay": 0.3, "peek": true])
+        store.register(defaults: ["quitOnClose": true, "previews": true, "previewSize": 1.0, "previewDelay": 0.3, "peek": true, "keepMenuBarApps": true])
     }
 
     static var quitOnClose: Bool {
@@ -20,6 +20,12 @@ enum Settings {
     static var quitOnCommandW: Bool {
         get { store.bool(forKey: "quitOnCommandW") }
         set { store.set(newValue, forKey: "quitOnCommandW"); announce() }
+    }
+
+    /// Whether apps with an icon in the menu bar go on running without windows.
+    static var keepMenuBarApps: Bool {
+        get { store.bool(forKey: "keepMenuBarApps") }
+        set { store.set(newValue, forKey: "keepMenuBarApps") } // Read when an app is about to quit.
     }
 
     static var previews: Bool {

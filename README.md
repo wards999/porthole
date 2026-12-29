@@ -15,6 +15,7 @@ It does nothing until you click the mouse or point at the Dock, and pictures are
 - Only the red button counts, and Command-W if you turn that on in Settings. An app closing its own windows never quits anything.
 - Letting go of the mouse away from the red button leaves everything as it was.
 - A browser stays open while web apps installed from it, such as Chrome's or Brave's, are open, because they would close with it.
+- Apps with an icon in the menu bar keep running when their window closes. *Settings…* can turn that off, except for apps that live only in the menu bar.
 - Windows that are minimized or on another desktop still count as open. The exception is a window whose own red button only minimizes it, as Ferry's does: that counts as closed.
 - Quitting is the ordinary kind, so apps still ask about unsaved work.
 - Finder is never quit.

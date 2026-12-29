@@ -72,6 +72,21 @@ func hasWebApps(_ browser: NSRunningApplication) -> Bool {
     }
 }
 
+/// Whether an app lives in the menu bar and only borrows a place in the Dock while its window is open.
+func isMenuBarApp(_ app: NSRunningApplication) -> Bool {
+    let info = app.bundleURL.flatMap { NSDictionary(contentsOf: $0.appending(path: "Contents/Info.plist")) }
+    let value = info?["LSUIElement"]
+    return (value as? NSNumber)?.boolValue ?? (value as? NSString)?.boolValue ?? false // Older apps write it as text.
+}
+
+/// Whether an app has its own icon in the menu bar. No answer in time counts as yes, so that it isn't quit by mistake.
+func hasMenuBarIcon(_ pid: pid_t) -> Bool {
+    var bar: CFTypeRef?
+    let answer = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXExtrasMenuBarAttribute as CFString, &bar)
+    guard answer == .success, let bar, CFGetTypeID(bar) == AXUIElementGetTypeID() else { return answer == .cannotComplete }
+    return !(bar as! AXUIElement).elements(kAXChildrenAttribute).isEmpty
+}
+
 /// The windows an app lists for accessibility. Nil if it didn't answer.
 func listedWindows(of pid: pid_t) -> [AXUIElement]? {
     var list: CFTypeRef?

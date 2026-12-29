@@ -17,6 +17,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
     private let delayLabel = NSTextField(labelWithString: "")
     private lazy var quit = checkbox("Quit an app when its last window is closed", #selector(quitChanged))
     private lazy var commandW = checkbox("Also when it is closed with ⌘W", #selector(commandWChanged))
+    private lazy var menuBarApps = checkbox("Keep apps with a menu bar icon running", #selector(menuBarAppsChanged))
     private lazy var previews = checkbox("Show an app's windows when pointing at its Dock icon", #selector(previewsChanged))
     private lazy var peek = checkbox("Show the whole window when pointing at its preview", #selector(peekChanged))
     private lazy var several = checkbox("Only for apps with more than one window", #selector(severalChanged))
@@ -107,7 +108,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         note.textColor = .secondaryLabelColor
         note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
         note.preferredMaxLayoutWidth = 298
-        let section = section("Red Button", width: 330, [quit, commandW, caption("Never quit these apps:"), scroll, buttons, note])
+        let section = section("Red Button", width: 330, [quit, commandW, menuBarApps, caption("Never quit these apps:"), scroll, buttons, note])
         scroll.widthAnchor.constraint(equalToConstant: 298).isActive = true
         return section
     }
@@ -204,6 +205,8 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
         quit.state = Settings.quitOnClose ? .on : .off
         commandW.state = Settings.quitOnCommandW ? .on : .off
         commandW.isEnabled = Settings.quitOnClose
+        menuBarApps.state = Settings.keepMenuBarApps ? .on : .off
+        menuBarApps.isEnabled = Settings.quitOnClose
         previews.state = Settings.previews ? .on : .off
         peek.state = Settings.peek ? .on : .off
         several.state = Settings.severalOnly ? .on : .off
@@ -276,6 +279,7 @@ final class SettingsDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, N
 
     @objc private func quitChanged() { Settings.quitOnClose = quit.state == .on; refresh() }
     @objc private func commandWChanged() { Settings.quitOnCommandW = commandW.state == .on }
+    @objc private func menuBarAppsChanged() { Settings.keepMenuBarApps = menuBarApps.state == .on }
     @objc private func previewsChanged() {
         Settings.previews = previews.state == .on
         if Settings.previews, Permissions.needsSetup { Companion.setup.open() }
