@@ -117,7 +117,7 @@ case "red-button-quickly": // No pause between pressing and letting go, so the w
     }
     fail("the window wouldn't close")
 case "close-quietly": // Close it without the pointer, like Command-W.
-    guard let w = windows(args[2]).first, let b = get(w, "AXCloseButton") else { fail("no window") }
+    let b = wait(20, "a window") { windows(args[2]).first.flatMap { get($0, "AXCloseButton") } } // On a new machine the app can be slow to answer.
     AXUIElementPerformAction(b as! AXUIElement, "AXPress" as CFString)
 case "shown": _ = wait(30, "\(args[3]) windows, now \(shown(args[2]))") { shown(args[2]) == Int(args[3])! ? true : nil }
 case "front": // The app in use, and the one whose window is on top.
