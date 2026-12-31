@@ -147,16 +147,18 @@ menubar() { pkill -x Minimizer || true; sleep 1; open -n build/Minimizer.app --a
 left() { sleep 7; echo "$(pgrep -x Minimizer > /dev/null && echo yes || echo no) $("$drive" count test.menubar)"; }
 menubar icon undocked
 expect "a menu bar app with no Dock icon stays, without its window" "yes 0" "$(left)"
+menubar icon borrows
+expect "so does one that only borrows a Dock icon" "yes 0" "$(left)"
 menubar icon
-expect "so does one with both icons" "yes 0" "$(left)"
-menubar
-expect "the same app with no menu bar icon quits" no "$(quits Minimizer)"
-porthole -keepMenuBarApps NO
-menubar icon
-expect "one with both icons quits with that turned off" no "$(quits Minimizer)"
+expect "one that stays in the Dock quits" no "$(quits Minimizer)"
 pkill -x Minimizer || true; test_app test.menubar LSUIElement=1
 menubar icon
-expect "but not one that only borrows its Dock icon" "yes 0" "$(left)"
+expect "even if it calls itself a menu bar app" no "$(quits Minimizer)"
+porthole -keepMenuBarApps YES
+menubar icon
+expect "but not when set to keep those" "yes 0" "$(left)"
+menubar
+expect "which leaves out one with no menu bar icon" no "$(quits Minimizer)"
 pkill -x Minimizer || true
 
 porthole -quitOnCommandW YES
@@ -328,7 +330,7 @@ expect "and it quits again" no "$(quits TextEdit)"
 documents 1; "$drive" command-w
 expect "turning on Command-W works at once" no "$(quits TextEdit)"
 "$drive" settings-click "Keep apps with a menu bar icon running"; sleep 1
-expect "turning off keeping menu bar apps is saved" 0 "$(defaults read $settings keepMenuBarApps)"
+expect "keeping menu bar apps is saved" 1 "$(defaults read $settings keepMenuBarApps)"
 "$drive" settings-click "Clicking the Dock icon"; sleep 1; "$drive" settings-click "Minimize its window"; sleep 1; screencapture -x shots/settings-dock-click.png || true
 expect "the Dock click choice is saved" 1 "$(defaults read $settings dockClick)"
 "$drive" settings-click "Quit an app when its last window is closed"; sleep 1

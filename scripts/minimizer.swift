@@ -1,5 +1,6 @@
 // A test app whose red button only minimizes, as some file managers' do. Takes the number of windows to open, and any of:
-// "closes" (the red button really closes), "icon" (in the menu bar), "undocked" (no Dock icon).
+// "closes" (the red button really closes), "icon" (in the menu bar), "undocked" (no Dock icon),
+// "borrows" (gives up its Dock icon as its window closes).
 import AppKit
 
 final class Minimizer: NSObject, NSApplicationDelegate, NSWindowDelegate {
@@ -22,7 +23,10 @@ final class Minimizer: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if CommandLine.arguments.contains("closes") { return true }
+        if CommandLine.arguments.contains("closes") {
+            if CommandLine.arguments.contains("borrows") { NSApp.setActivationPolicy(.accessory) }
+            return true
+        }
         sender.miniaturize(nil)
         return false
     }

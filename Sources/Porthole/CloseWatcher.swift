@@ -171,7 +171,7 @@ final class CloseWatcher {
     }
 
     private func mayQuit(_ app: NSRunningApplication) -> Bool {
-        // Menu bar apps are meant to have no windows.
+        // Menu bar apps are meant to have no windows. One that borrows a place in the Dock has given it back by the time this is asked again.
         app.activationPolicy == .regular && !app.isTerminated && !Settings.isExcluded(app.bundleIdentifier)
     }
 
@@ -216,7 +216,7 @@ final class CloseWatcher {
                 try? await Task.sleep(for: .seconds(0.7))
                 guard !Task.isCancelled, self.hasNoWindows(), let app = self.closing?.app else { continue }
                 guard !hasWebApps(app) else { trace.debug("kept for its web apps"); return self.forget() }
-                guard !isMenuBarApp(app), !(Settings.keepMenuBarApps && hasMenuBarIcon(app.processIdentifier)) else {
+                guard !(Settings.keepMenuBarApps && hasMenuBarIcon(app.processIdentifier)) else {
                     trace.debug("kept for its place in the menu bar")
                     return self.forget()
                 }
